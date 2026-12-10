@@ -425,13 +425,33 @@ function toast(text) {
   toast.t = setTimeout(() => el.classList.remove("show"), 2200);
 }
 
+async function connect(call) {
+  for (let i = 0; ; i++) {
+    try {
+      return await call();
+    } catch (e) {
+      if (!e.offline || i >= 40) throw e.offline ? new Error("Не могу достучаться до бота. Попробуй через пару минут.") : e;
+      $("splashText").textContent = "Подключаюсь к боту…";
+      await sleep(3000);
+      if (i % 5 === 4 && needServer) API = (await findServer()) || API;
+    }
+  }
+}
+
 async function api(path, body) {
-  const res = await fetch(API + path, {
+  let res;
+  try {
+    res = await fetch(API + path, {
     method: body ? "POST" : "GET",
     headers: { "Authorization": authHeader(), "Content-Type": "application/json" },
     body: body ? JSON.stringify(body) : undefined,
     cache: "no-store",
   });
+  } catch (e) {
+    const err = new Error("Нет связи с ботом");
+    err.offline = true;
+    throw err;
+  }
   let data = null;
   try { data = await res.json(); } catch (e) {}
   if (!res.ok) throw new Error((data && data.error) || "Сервер не отвечает");
@@ -1043,7 +1063,8 @@ function confirmBox(text, cb) {
 
 async function refresh() {
   try {
-    apply(await api("api/state?game=" + encodeURIComponent(gameId)), true);
+    const call = () => api("api/state?game=" + encodeURIComponent(gameId));
+    apply(await (S ? call() : connect(call)), true);
   } catch (e) {
     if (!S) {
       $("splashText").textContent = e.message;
@@ -1232,6 +1253,7 @@ function members(n) {
 
 async function openHub() {
   document.title = "sacvek бот";
+  needServer = true;
   $("splashPiece").textContent = "🤖";
   $("splashText").textContent = "Загружаю…";
   const found = await findServer();
@@ -1242,7 +1264,7 @@ async function openHub() {
   API = found;
   let info;
   try {
-    info = await api("api/info");
+    info = await connect(() => api("api/info"));
   } catch (e) {
     $("splashText").textContent = e.message;
     return;
@@ -1335,7 +1357,7 @@ async function openHub() {
   }
   if (!gameId && needServer) {
     try {
-      gameId = (await api("api/active")).game;
+      gameId = (await connect(() => api("api/active"))).game;
     } catch (e) {
       $("splashText").textContent = e.message;
       return;
