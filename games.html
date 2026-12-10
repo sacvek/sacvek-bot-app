@@ -37,6 +37,7 @@ body {
   padding: 14px 14px calc(18px + env(safe-area-inset-bottom));
   display: flex; flex-direction: column; gap: 12px;
 }
+#game { display: flex; flex-direction: column; gap: 12px; }
 .glass {
   background: var(--glass); border: 1px solid var(--line); border-radius: var(--radius);
   backdrop-filter: blur(18px) saturate(140%); -webkit-backdrop-filter: blur(18px) saturate(140%);
@@ -65,8 +66,11 @@ body {
 .chip .name { font-weight: 700; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .chip .sub { font-size: 12px; color: var(--muted); font-weight: 600; }
 .chip .mark { font-size: 18px; }
-.chip .timer { font-variant-numeric: tabular-nums; font-weight: 800; font-size: 13px; color: var(--muted); }
-.chip .timer.low { color: var(--danger); }
+
+.timerbar { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 8px 14px; font-weight: 700; font-size: 14px; color: var(--muted); }
+.timerbar b { color: var(--text); }
+.timerbar .timer { font-variant-numeric: tabular-nums; font-weight: 800; color: var(--text); min-width: 40px; text-align: right; }
+.timerbar.low .timer { color: var(--danger); }
 
 .status { padding: 10px 14px; font-weight: 700; text-align: center; font-size: 15px; }
 .status.mine { color: #fff; background: linear-gradient(135deg, rgba(139,123,255,.35), rgba(79,209,197,.25)); }
@@ -82,6 +86,10 @@ body {
 .row { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
 .row .btn { flex: 1 1 120px; }
 
+@keyframes pop { from { transform: scale(.4); opacity: 0; } 70% { transform: scale(1.12); opacity: 1; } to { transform: none; } }
+@keyframes appear { from { opacity: 0; transform: scale(.3); } to { opacity: 1; transform: none; } }
+@keyframes fadeout { to { opacity: 0; transform: scale(.35); } }
+
 .grid { display: grid; gap: 6px; padding: 10px; }
 .cell {
   aspect-ratio: 1; border-radius: 12px; background: rgba(255,255,255,.07); border: 1px solid var(--line);
@@ -91,54 +99,72 @@ body {
 .cell.last { box-shadow: inset 0 0 0 2px rgba(255,210,90,.6); }
 .cell.win { background: rgba(79,209,197,.28); }
 .cell svg { width: 70%; height: 70%; }
+.cell.fresh svg { animation: pop .3s ease-out; }
+.cell.win svg { animation: glow 1s .2s ease-in-out infinite alternate; }
+@keyframes glow { to { transform: scale(1.1); filter: drop-shadow(0 0 6px rgba(255,255,255,.8)); } }
 
 .four { gap: 6px; background: linear-gradient(160deg, #2d3a8c, #1d2560); border-radius: 18px; padding: 10px; }
 .four .cell { border-radius: 50%; background: #0d1233; border: none; box-shadow: inset 0 3px 6px rgba(0,0,0,.5); }
-.disc { width: 84%; height: 84%; border-radius: 50%; animation: drop .35s ease-out; }
+.disc { width: 84%; height: 84%; border-radius: 50%; }
 .disc.p0 { background: radial-gradient(circle at 35% 30%, #ff8a8a, #e23b3b 60%, #a51f1f); }
 .disc.p1 { background: radial-gradient(circle at 35% 30%, #fff2a0, #ffcf2e 60%, #c99600); }
-@keyframes drop { from { transform: translateY(-120%); opacity: .3; } to { transform: none; opacity: 1; } }
-.four .cell.win .disc { box-shadow: 0 0 0 3px #fff, 0 0 18px #fff; }
+.disc.drop { animation: drop .4s cubic-bezier(.5,0,.75,0) both, bounce .25s .4s ease-out; }
+@keyframes drop { from { transform: translateY(var(--fall, -400%)); } to { transform: none; } }
+@keyframes bounce { 50% { transform: translateY(-10%); } }
+.four .cell.win .disc { animation: winpulse .8s .3s ease-in-out infinite alternate; box-shadow: 0 0 0 3px #fff, 0 0 18px #fff; }
+@keyframes winpulse { to { transform: scale(.86); box-shadow: 0 0 0 3px #fff, 0 0 28px #fff; } }
 
-.checkers { display: grid; grid-template-columns: repeat(8, 1fr); width: min(100%, 470px); aspect-ratio: 1; border-radius: 14px; overflow: hidden; border: 1px solid var(--line); }
-.sq { position: relative; display: flex; align-items: center; justify-content: center; }
+.checkers { display: grid; grid-template-columns: repeat(8, 1fr); grid-template-rows: repeat(8, 1fr); width: min(100%, 470px); aspect-ratio: 1; border-radius: 14px; overflow: hidden; border: 1px solid var(--line); touch-action: none; }
+.sq { position: relative; display: flex; align-items: center; justify-content: center; min-width: 0; min-height: 0; }
 .sq.light { background: #e8dcc4; }
 .sq.dark { background: #8a6a4a; cursor: pointer; }
 .sq.lastmv { background: #a88a4e; }
 .sq.sel { background: #5f8f5a; }
-.sq.hint::after { content: ""; position: absolute; width: 30%; height: 30%; border-radius: 50%; background: rgba(110, 230, 140, .75); }
-.sq.taken::before { content: "✕"; position: absolute; color: rgba(255, 80, 80, .8); font-weight: 900; font-size: 22px; }
-.piece { width: 78%; height: 78%; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 18px; z-index: 1; }
+.sq.over { box-shadow: inset 0 0 0 3px rgba(255,255,255,.75); }
+.sq.hint::after { content: ""; position: absolute; width: 22%; height: 22%; border-radius: 50%; background: rgba(20, 40, 20, .38); }
+.piece { width: 78%; aspect-ratio: 1; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: min(4.4vw, 21px); z-index: 1; position: relative; }
 .piece.w { background: radial-gradient(circle at 35% 30%, #fff, #e4e4ea 55%, #b6b6c4); box-shadow: 0 3px 0 #8d8d9c, 0 5px 10px rgba(0,0,0,.4); color: #8a6a00; }
 .piece.b { background: radial-gradient(circle at 35% 30%, #5a5a66, #26262e 60%, #111); box-shadow: 0 3px 0 #000, 0 5px 10px rgba(0,0,0,.5); color: #ffd25a; }
-.piece.movable { outline: 2px solid rgba(110, 230, 140, .8); outline-offset: 2px; }
+.piece.must { outline: 2px solid rgba(255, 210, 90, .95); outline-offset: 2px; }
+.piece.src { opacity: .3; }
+.piece.ghost { position: fixed; z-index: 50; pointer-events: none; transform: translate(-50%, -50%) scale(1.12); }
+.piece.gone { position: absolute; z-index: 2; animation: fadeout .35s ease-in forwards; }
 
-.chessb { display: grid; grid-template-columns: repeat(8, 1fr); width: min(100%, 470px); aspect-ratio: 1; border-radius: 14px; overflow: hidden; border: 1px solid var(--line); }
-.chessb .sq { cursor: pointer; }
-.chessb .sq.check { background: radial-gradient(circle, rgba(255,70,70,.85), rgba(255,70,70,.15) 70%), #8a6a4a; }
-.chessb .sq.hint.cap::after { width: 86%; height: 86%; background: none; border: 4px solid rgba(110, 230, 140, .75); box-sizing: border-box; }
-.pc { width: 88%; height: 88%; z-index: 1; filter: drop-shadow(0 2px 2px rgba(0,0,0,.35)); }
-.pc svg { width: 100%; height: 100%; display: block; overflow: visible; }
-.pc.w { --pf: #f4ead3; }
-.pc.b { --pf: #3a2d22; }
-.sq.sel .pc { transform: scale(1.08); }
-.moves { font-size: 13px; color: var(--muted); line-height: 1.6; padding: 10px 12px; max-height: 120px; overflow: auto; width: min(100%, 470px); box-sizing: border-box; }
-.moves b { color: var(--text); font-weight: 700; }
-.promo { display: flex; gap: 8px; justify-content: center; margin: 12px 0; }
-.promo button { width: 58px; height: 58px; border-radius: 14px; border: 1px solid var(--line); background: #e8dcc4; padding: 6px; }
-.sea { display: grid; gap: 2px; padding: 8px; border-radius: 14px; background: rgba(30, 80, 140, .35); border: 1px solid var(--line); width: min(100%, 420px); }
-.sea.small { width: min(70%, 300px); }
-.sea .c { aspect-ratio: 1; background: rgba(120, 180, 255, .12); border-radius: 3px; position: relative; display: flex; align-items: center; justify-content: center; font-size: 11px; }
+.sea { display: grid; gap: 2px; padding: 8px 8px 8px 4px; border-radius: 14px; background: rgba(30, 80, 140, .35); border: 1px solid var(--line); width: 100%; position: relative; }
+.sea .lab { font-size: 10px; color: var(--muted); font-weight: 800; display: flex; align-items: center; justify-content: center; }
+.sea .c { aspect-ratio: 1; background: rgba(120, 180, 255, .12); border-radius: 3px; position: relative; display: flex; align-items: center; justify-content: center; }
 .sea.target .c { cursor: pointer; }
-.sea .c.ship { background: #8b97b8; }
-.sea .c.ship.sel { background: #b5a6ff; }
-.sea .c.bad { background: #c0495c !important; }
-.sea .c.hit { background: #ff6b5b; }
-.sea .c.hit::after { content: "✕"; color: #fff; font-weight: 900; }
-.sea .c.sunk { background: #5d1e2a; }
-.sea .c.sunk::after { content: "✕"; color: #ff9aa8; font-weight: 900; }
-.sea .c.miss::after { content: ""; width: 26%; height: 26%; border-radius: 50%; background: rgba(255,255,255,.55); }
+.hull { position: absolute; top: 14%; bottom: 14%; left: 0; right: 0; z-index: 1; background: linear-gradient(180deg, #c9d2e6, #8792b0 55%, #5f6987); transition: filter .3s; }
+.hull.v { top: 0; bottom: 0; left: 14%; right: 14%; background: linear-gradient(90deg, #c9d2e6, #8792b0 55%, #5f6987); }
+.hull.h.mid { left: -1px; right: -1px; }
+.hull.v.mid { top: -1px; bottom: -1px; }
+.hull.h.bow { left: 4%; right: -1px; clip-path: polygon(0 50%, 42% 0, 100% 0, 100% 100%, 42% 100%); }
+.hull.h.stern { left: -1px; right: 6%; border-radius: 0 35% 35% 0 / 0 50% 50% 0; }
+.hull.v.bow { top: 4%; bottom: -1px; clip-path: polygon(50% 0, 100% 42%, 100% 100%, 0 100%, 0 42%); }
+.hull.v.stern { top: -1px; bottom: 6%; border-radius: 0 0 35% 35% / 0 0 50% 50%; }
+.hull.one { left: 6%; right: 6%; clip-path: polygon(0 50%, 28% 0, 72% 0, 100% 50%, 72% 100%, 28% 100%); }
+.hull::after { content: ""; position: absolute; left: 32%; top: 32%; width: 36%; height: 36%; border-radius: 30%; background: rgba(40, 48, 72, .5); box-shadow: inset 0 1px 0 rgba(255,255,255,.25); }
+.hull.mid::after { border-radius: 50%; width: 26%; height: 26%; left: 37%; top: 37%; }
+.sea .c.sel .hull { background: linear-gradient(180deg, #d9d0ff, #a493ff 55%, #7a67e0); }
+.sea .c.bad .hull { background: #c0495c; }
+.sea .c.sunk .hull { filter: brightness(.55) sepia(.7) hue-rotate(-45deg) saturate(2.2); transform: scale(.94); }
+.sea .c.sinking .hull { animation: sink .55s .45s ease-in both; }
+@keyframes sink { from { filter: none; transform: none; } 50% { transform: rotate(-4deg) scale(.97); } }
+.sea .c.hit::after { content: ""; position: relative; z-index: 2; width: 44%; height: 44%; border-radius: 50%; background: radial-gradient(circle, #fff3b0, #ff9f1c 45%, #e5383b 85%); box-shadow: 0 0 8px #ff7a3c; }
+.sea .c.sunk::after { content: ""; position: relative; z-index: 2; width: 30%; height: 30%; border-radius: 50%; background: radial-gradient(circle, #ffb3a0, #b3263a); opacity: .9; }
+.sea .c.miss::after { content: ""; width: 16%; height: 16%; border-radius: 50%; background: rgba(255,255,255,.6); }
+.sea .c.auto { background: rgba(120, 180, 255, .04); }
 .sea .c.lastshot { box-shadow: inset 0 0 0 2px var(--gold); }
+.sea .c.late::after { animation: appear .2s .45s both; }
+.sea .c.auto.late { animation: fadebg .35s .55s both; }
+@keyframes fadebg { from { background: rgba(120, 180, 255, .12); } }
+.bomb { position: absolute; z-index: 6; width: 18px; height: 18px; border-radius: 50%; pointer-events: none; background: radial-gradient(circle at 35% 30%, #777, #1b1b1f 70%); box-shadow: 0 2px 6px rgba(0,0,0,.5); }
+.bomb::after { content: ""; position: absolute; right: -3px; top: -4px; width: 6px; height: 6px; border-radius: 50%; background: radial-gradient(circle, #fff6b0, #ff9f1c 60%, transparent 70%); }
+.blast, .splash { position: absolute; z-index: 6; pointer-events: none; border-radius: 50%; transform: translate(-50%, -50%); }
+.blast { background: radial-gradient(circle, #fff7c2, #ffb02e 35%, rgba(229,56,59,.7) 60%, rgba(229,56,59,0) 72%); animation: blast .35s ease-out forwards; }
+.splash { border: 3px solid rgba(180, 220, 255, .95); animation: splash .35s ease-out forwards; }
+@keyframes blast { from { transform: translate(-50%, -50%) scale(.2); opacity: 1; } to { transform: translate(-50%, -50%) scale(1); opacity: 0; } }
+@keyframes splash { from { transform: translate(-50%, -50%) scale(.15); opacity: 1; } to { transform: translate(-50%, -50%) scale(.9); opacity: 0; } }
 .seatitle { font-weight: 800; font-size: 13px; color: var(--muted); text-align: center; margin: 2px 0 6px; }
 .fleetleft { font-size: 12px; color: var(--muted); text-align: center; margin-top: 6px; }
 
@@ -150,12 +176,13 @@ body {
 }
 .ucard::before { content: ""; position: absolute; inset: 9px 7px; border-radius: 50%; background: rgba(255,255,255,.18); transform: rotate(-25deg); }
 .ucard span { position: relative; }
-.ucard .corner { position: absolute; top: 4px; left: 6px; font-size: 12px; }
+.ucard .corner { position: absolute; top: 4px; left: 6px; font-size: .5em; }
 .ucard.r { background: #e5383b; } .ucard.y { background: #f4b400; } .ucard.g { background: #2fa84f; } .ucard.b { background: #2a6fdb; }
 .ucard.w { background: conic-gradient(#e5383b 0 25%, #f4b400 0 50%, #2fa84f 0 75%, #2a6fdb 0); }
 .ucard.back { background: linear-gradient(135deg, #222, #444); }
-.ucard.back span { color: #ffd25a; font-size: 16px; }
+.ucard.back span { color: #ffd25a; font-size: .66em; }
 .ucard.big { width: 84px; height: 122px; font-size: 32px; }
+.ucard.fly { position: fixed; z-index: 40; pointer-events: none; margin: 0; }
 .deck { cursor: pointer; }
 .deck.can { box-shadow: 0 0 0 3px var(--accent-2), 0 6px 18px rgba(79,209,197,.5); }
 .colordot { width: 22px; height: 22px; border-radius: 50%; border: 2px solid #fff; }
@@ -165,8 +192,10 @@ body {
 .hand .ucard { width: 54px; height: 80px; font-size: 20px; cursor: pointer; transition: transform .15s, opacity .15s; }
 .hand .ucard.dim { opacity: .4; }
 .hand .ucard.play { transform: translateY(-6px); box-shadow: 0 0 0 3px var(--accent-2), 0 10px 20px rgba(0,0,0,.4); }
-.log { padding: 10px 14px; font-size: 13px; color: var(--muted); line-height: 1.5; max-height: 140px; overflow: auto; }
+.log { padding: 10px 14px; font-size: 13px; color: var(--muted); line-height: 1.5; max-height: 160px; overflow: auto; }
 .log b { color: var(--text); }
+.logtitle { font-weight: 800; color: var(--text); margin-bottom: 4px; }
+.log .hit { color: #ffb36b; } .log .sunk { color: var(--danger); font-weight: 800; }
 
 .mines { display: grid; gap: 2px; padding: 8px; border-radius: 14px; background: rgba(255,255,255,.05); border: 1px solid var(--line); touch-action: manipulation; }
 .mines .m { aspect-ratio: 1; border-radius: 4px; background: linear-gradient(145deg, #4a4f7a, #33365a); display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: min(4vw, 17px); cursor: pointer; }
@@ -175,6 +204,10 @@ body {
 .mines .m.flag::after { content: "🚩"; font-size: 70%; }
 .mines .m.mine::after { content: "💣"; font-size: 70%; }
 .mines .m.wrong { background: #6b2a36; }
+.mines .m.pop { animation: openc .25s ease-out both; }
+@keyframes openc { from { transform: scale(.55); background: #5a608f; } }
+.mines .m.blow { animation: blow .4s ease-out both; }
+@keyframes blow { from { transform: scale(.3); opacity: 0; } 50% { transform: scale(1.35); opacity: 1; background: #ffb02e; } }
 .n1 { color: #6fb7ff; } .n2 { color: #6fe08a; } .n3 { color: #ff7a7a; } .n4 { color: #b18cff; }
 .n5 { color: #ffb36b; } .n6 { color: #5ee0d6; } .n7 { color: #fff; } .n8 { color: #aaa; }
 .minebar { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; font-weight: 800; font-variant-numeric: tabular-nums; }
@@ -204,6 +237,7 @@ body {
       <div class="pill" id="pill"></div>
     </div>
     <div class="players" id="players"></div>
+    <div class="timerbar glass" id="timerbar" hidden></div>
     <div class="status glass" id="status"></div>
     <div id="board"></div>
     <div class="row" id="actions"></div>
@@ -216,17 +250,20 @@ const tg = window.Telegram && window.Telegram.WebApp;
 const $ = id => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const KINDS = ["checkers", "ships", "ttt", "four", "uno", "mines", "stockfish"];
+const KINDS = ["checkers", "ships", "ttt", "four", "uno", "mines"];
 const SERVER_INFO = [
   "https://api.github.com/repos/sacvek/sacvek-bot-app/contents/server.json?ref=server",
   "https://raw.githubusercontent.com/sacvek/sacvek-bot-app/server/server.json",
 ];
 const inTg = !!(tg && tg.initData);
 const startParam = (tg && tg.initDataUnsafe && tg.initDataUnsafe.start_param) || new URLSearchParams(location.search).get("tgWebAppStartParam") || "";
+if (/^stockfish(-|_|$)/i.test(startParam)) location.replace("index.html" + location.search + location.hash);
 let API = "", needServer = true, kind = "", gameId = "";
 let S = null, offset = 0, busy = false, resultShown = false;
-const ui = { sel: null, prefix: [], fleet: null, shipSel: null, flags: new Set(), flagMode: false, colorFor: null };
+const ui = { sel: null, prefix: [], fleet: null, shipSel: null, flags: new Set(), flagMode: false,
+  prev: null, anim: false, post: [], dropped: false, pending: null, dealt: false, playedRect: null, lastOpen: null };
 const avatars = {};
+let cdrag = null;
 
 const m = startParam.match(/^([a-z]+)(?:-([0-9a-f]{4,32}))?(?:_(.+))?$/i);
 if (m && KINDS.includes(m[1])) {
@@ -297,7 +334,6 @@ async function connect(call) {
 }
 
 function now() { return Date.now() / 1000 + offset; }
-function you() { return S ? S.you : null; }
 function myTurn() { return S && S.status === "active" && S.you !== null && turnOf() === S.you; }
 function turnOf() {
   const v = S.view;
@@ -325,6 +361,8 @@ function fillNames(text) {
 
 function apply(data) {
   if (!data || (S && data.version < S.version && data.id === S.id)) return;
+  if (cdrag && cdrag.moved) { ui.pending = data; return; }
+  const prev = S;
   const prevStatus = S && S.status;
   offset = data.now - Date.now() / 1000;
   const fresh = !S || S.version !== data.version;
@@ -333,9 +371,13 @@ function apply(data) {
   if (S.kind === "ships" && S.view && S.view.phase === "place" && S.you !== null && (!ui.fleet || S.view.ready[S.you])) {
     ui.fleet = S.view.boards[S.you].ships.map(cells => toSpec(cells));
   }
+  ui.prev = prev && prev.id === S.id && prev.view ? prev : null;
+  ui.anim = fresh && !!ui.prev;
   render();
+  ui.anim = false; ui.dropped = false; ui.playedRect = null;
   if (S.status === "finished" && !resultShown && (prevStatus === "active" || prevStatus === null || prevStatus === undefined)) {
-    resultShown = true; showResult();
+    resultShown = true;
+    setTimeout(showResult, ui.prev && fresh ? 1000 : 0);
   }
 }
 
@@ -344,10 +386,10 @@ function render() {
   $("emoji").textContent = S.emoji; $("title").textContent = S.title; $("label").textContent = S.label || "";
   document.title = S.title;
   $("pill").textContent = S.status === "active" ? (S.you === null ? "Зритель" : "Идёт игра") : "Игра окончена";
-  renderPlayers(); renderStatus(); renderBoard(); renderActions(); tick();
+  renderPlayers(); renderTimer(); renderStatus(); renderBoard(); renderActions(); tick();
 }
 
-function avatarFor(p, i) {
+function avatarFor(p) {
   const av = el("div", "avatar");
   av.textContent = (p.name || "?").trim().charAt(0).toUpperCase();
   if (p.id && avatars[p.id] !== false) {
@@ -363,37 +405,36 @@ function renderPlayers() {
   const box = $("players"); box.innerHTML = "";
   const turn = turnOf(); const waiting = waitingList();
   S.players.forEach((p, i) => {
-    const chip = el("div", "chip glass");
+    const chip = el("div", "chip glass"); chip.dataset.idx = i;
     if (waiting.includes(i) || (S.kind === "uno" && turn === i)) chip.classList.add("turn");
     if (S.kind === "uno" && S.view && S.view.out[i]) chip.classList.add("out");
-    chip.appendChild(avatarFor(p, i));
+    chip.appendChild(avatarFor(p));
     const who = el("div", "who");
     who.appendChild(el("div", "name", p.name + (i === S.you ? " (ты)" : "")));
     let sub = "";
     if (S.kind === "uno" && S.view) sub = S.view.out[i] ? "вышел" : S.view.counts[i] + " карт" + (S.view.uno[i] ? " · УНО!" : "");
     if (S.kind === "checkers" && S.view) sub = (i === 0 ? "белые" : "чёрные") + " · " + S.view.count[i] + " шашек";
-    if (S.kind === "stockfish" && S.view) sub = S.view.color === "w" ? "белые" : "чёрные";
     if (S.kind === "ships" && S.view) sub = S.view.phase === "place" ? (S.view.ready[i] ? "готов" : "расставляет") : "кораблей: " + S.view.boards[i].left.length;
     if (sub) who.appendChild(el("div", "sub", sub));
     chip.appendChild(who);
     if (MARKS[S.kind]) chip.appendChild(el("div", "mark", MARKS[S.kind][i]));
-    if (S.timeout && waiting.includes(i)) { const t = el("div", "timer"); t.dataset.timer = "1"; chip.appendChild(t); }
     box.appendChild(chip);
   });
-  if (S.kind === "stockfish" && S.view) {
-    const v = S.view; const chip = el("div", "chip glass");
-    if (S.status === "active" && v.turn === 1) chip.classList.add("turn");
-    const av = el("div", "avatar", "🤖"); chip.appendChild(av);
-    const who = el("div", "who");
-    who.appendChild(el("div", "name", v.engine + " · ур. " + v.level));
-    who.appendChild(el("div", "sub", (v.color === "w" ? "чёрные" : "белые") + " · " + v.level_name));
-    chip.appendChild(who); box.appendChild(chip);
-  }
+}
+function renderTimer() {
+  const bar = $("timerbar"); const waiting = waitingList();
+  const show = S.status === "active" && !!S.timeout && waiting.length > 0;
+  bar.hidden = !show;
+  bar.innerHTML = "";
+  if (!show) return;
+  bar.appendChild(el("span", "", "⏳ " + (S.kind === "ships" && S.view.phase === "place" ? "Время на расстановку" : "Время на ход")));
+  const t = el("span", "timer"); t.dataset.timer = "1"; bar.appendChild(t);
 }
 function tick() {
   document.querySelectorAll("[data-timer]").forEach(t => {
     const left = S.timeout - (now() - S.turn_at);
-    t.textContent = fmt(left); t.classList.toggle("low", left < 15);
+    t.textContent = fmt(left);
+    $("timerbar").classList.toggle("low", left < 15);
   });
   const mt = $("mineTime");
   if (mt && S && S.kind === "mines") {
@@ -410,7 +451,6 @@ function renderStatus() {
     const r = S.result || {};
     let text;
     if (S.kind === "mines") text = r.winners && r.winners.length ? "🎉 Поле разминировано за " + fmt(r.score) : "💥 " + r.reason;
-    else if (S.kind === "stockfish" && !r.draw) text = r.winners && r.winners.length ? "🏆 Ты обыграл бота — " + r.reason + "!" : r.bot ? "🤖 Бот поставил мат" : "🏳 Ты сдался";
     else if (r.draw) text = "🤝 Ничья — " + r.reason;
     else text = "🏆 Победа: " + (r.winners || []).map(nameOf).join(", ") + " — " + r.reason;
     st.textContent = text; return;
@@ -423,11 +463,11 @@ function renderStatus() {
     return;
   }
   const t = turnOf();
-  if (S.kind === "stockfish" && t !== S.you) { st.textContent = "🤖 Бот думает…"; return; }
-  if (S.kind === "stockfish" && ui.thinking) { st.textContent = "🤖 Бот думает…"; return; }
   if (S.you !== null && t === S.you) {
     st.classList.add("mine");
-    st.textContent = S.kind === "ships" ? "Твой выстрел! Попал — стреляешь ещё" : S.kind === "uno" ? (v.drew ? "Сыграй взятую карту или пропусти ход" : "Твой ход — выбери карту или возьми из колоды") : "Твой ход";
+    st.textContent = S.kind === "ships" ? "Твой выстрел! Попал — стреляешь ещё"
+      : S.kind === "uno" ? (v.drew ? "Сыграй взятую карту или пропусти ход" : "Твой ход — выбери карту или возьми из колоды")
+      : S.kind === "checkers" && v.moves && v.moves.length && v.moves[0].taken.length ? "Твой ход — нужно бить" : "Твой ход";
   } else st.appendChild(fillNames("Ходит {" + t + "}"));
 }
 
@@ -450,6 +490,7 @@ function renderActions() {
     flag.onclick = () => { ui.flagMode = !ui.flagMode; haptic(); render(); };
     box.appendChild(flag);
   }
+  if (S.kind === "ttt") return;
   const quit = el("button", "btn danger", S.kind === "uno" || S.kind === "mines" ? "Выйти" : "Сдаться");
   quit.onclick = () => confirmBox(S.kind === "mines" ? "Закончить игру?" : "Точно сдаться?", () => send({ resign: true }));
   box.appendChild(quit);
@@ -463,6 +504,8 @@ async function send(action) {
     haptic("light"); apply(data);
   } catch (e) {
     haptic("error"); toast(e.message);
+    ui.prefix = []; ui.dropped = false; ui.playedRect = null;
+    if (S) renderBoard();
   } finally { busy = false; }
 }
 
@@ -476,9 +519,6 @@ function showResult() {
   else if (me !== null && (r.winners || []).includes(me)) { big = "🏆"; h = "Победа!"; }
   else if (me !== null) { big = "😔"; h = "Поражение"; }
   else { h = "Победа: " + (r.winners || []).map(nameOf).join(", "); }
-  if (r.deltas && me !== null && r.deltas[me] !== null && r.deltas[me] !== undefined) {
-    const d = r.deltas[me]; p += (p ? " · " : "") + "Эло " + (d > 0 ? "+" + d : d);
-  }
   haptic(h === "Победа!" ? "success" : "warning");
   const modal = $("modal"); modal.innerHTML = "";
   modal.append(el("div", "big", big), el("div", "h", h), el("div", "p", p));
@@ -489,100 +529,26 @@ function showResult() {
 
 function renderBoard() {
   const box = $("board"); box.innerHTML = "";
+  ui.post = [];
   if (!S.view) return;
-  ({ ttt: drawTtt, four: drawFour, checkers: drawCheckers, ships: drawShips, uno: drawUno, mines: drawMines, stockfish: drawStockfish })[S.kind](box);
+  ({ ttt: drawTtt, four: drawFour, checkers: drawCheckers, ships: drawShips, uno: drawUno, mines: drawMines })[S.kind](box);
+  const post = ui.post; ui.post = [];
+  post.forEach(f => { try { f(); } catch (e) {} });
 }
+function freshMove(a, b) { return JSON.stringify(a) !== JSON.stringify(b); }
 
 function svgX() { return '<svg viewBox="0 0 40 40"><path d="M8 8L32 32M32 8L8 32" stroke="#ff7a8a" stroke-width="6" stroke-linecap="round"/></svg>'; }
 function svgO() { return '<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="12" fill="none" stroke="#6fd3ff" stroke-width="6"/></svg>'; }
-const OUTLINE = "#2a1f16";
-const BASE = '<path d="M13 32.5h19l2 4.3H11z"/><rect x="9.5" y="36.5" width="26" height="4.5" rx="1.8"/>';
-const SHAPES = {
-  p: '<circle cx="22.5" cy="12.5" r="5.3"/><path d="M17 32.5c.5-5.6 2.4-11 5.5-11s5 5.4 5.5 11z"/><ellipse cx="22.5" cy="20" rx="6.4" ry="2"/>',
-  r: '<path d="M16 17.5h13l1 15H15z"/><path d="M12.5 7.5h4.3v3.4h3.2V7.5h5v3.4h3.2V7.5h4.3v8.3h-20z"/><path d="M14 15.8h17l-1.3 2.4H15.3z"/><path d="M15.6 23.5h13.8" fill="none"/>',
-  b: '<path d="M17.4 32.5c.7-2.8 2.4-4.6 5.1-4.6s4.4 1.8 5.1 4.6z"/><ellipse cx="22.5" cy="27" rx="6.6" ry="2"/><path d="M22.5 8.6c4.9 3.7 7.3 7.7 7.3 11.3 0 3.4-2.7 5.7-7.3 5.7s-7.3-2.3-7.3-5.7c0-3.6 2.4-7.6 7.3-11.3z"/><circle cx="22.5" cy="6.4" r="2.4"/><path d="M25.2 13.4l-4 5" fill="none"/>',
-  n: '<path d="M15 32.5c0-5.2 2.4-8.6 6.2-10.4-2.6.3-5.4 1-7.4 2.2-1.7.9-3.5-.3-3.6-2.1-.1-1.8 1-3.3 2.4-4.5 2.5-2.1 4.8-4.6 6.2-7.8l-.6-3.8 2.9 2.1 2.7-2.4.5 3.7c4.8 1.4 8 6.4 8 12.8 0 4.4-1.3 7.7-2.2 10.2z"/><path d="M26.6 10.2c2.6 2.4 4.1 5.7 4.4 9.6" fill="none"/><circle cx="19.4" cy="12.6" r="1.2" fill="' + OUTLINE + '" stroke="none"/><circle cx="12.4" cy="20.8" r=".8" fill="' + OUTLINE + '" stroke="none"/>',
-  q: '<path d="M11 15.5l4 11.5 1.8-14.2 3.7 12.2 2-13.5 2 13.5 3.7-12.2L30 27l4-11.5-2.5 14.5h-18z"/><path d="M13.5 30h18l.9 2.5H12.6z"/><circle cx="10.6" cy="13.6" r="2.3"/><circle cx="16.6" cy="10.6" r="2.3"/><circle cx="22.5" cy="9.2" r="2.3"/><circle cx="28.4" cy="10.6" r="2.3"/><circle cx="34.4" cy="13.6" r="2.3"/>',
-  k: '<path d="M22.5 13.6c-1.6 0-2.7 1.3-2.7 3 0 1 .4 2 1 2.8-1.7-1.4-3.7-2.4-5.9-2.4-2.9 0-4.7 2-4.7 4.7 0 4.1 3.5 6.6 5.1 10.8h14.4c1.6-4.2 5.1-6.7 5.1-10.8 0-2.7-1.8-4.7-4.7-4.7-2.2 0-4.2 1-5.9 2.4.6-.8 1-1.8 1-2.8 0-1.7-1.1-3-2.7-3z"/><path d="M21.2 3.6h2.6v3.1h3.1v2.6h-3.1v3.6h-2.6V9.3h-3.1V6.7h3.1z"/><path d="M16 28.3h13" fill="none"/>',
-};
-
-function svgPiece(t) {
-  return '<svg viewBox="0 0 45 45"><g fill="var(--pf)" stroke="' + OUTLINE + '" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round">' + BASE + SHAPES[t] + "</g></svg>";
-}
-function svgPiece(t) {
-  return '<svg viewBox="0 0 45 45"><g fill="var(--pf)" stroke="' + OUTLINE + '" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round">' + BASE + SHAPES[t] + "</g></svg>";
-}
-function fenBoard(fen) {
-  const map = {}; const rows = fen.split(" ")[0].split("/");
-  rows.forEach((row, r) => { let c = 0; for (const ch of row) { if (/\d/.test(ch)) c += +ch; else { map["abcdefgh"[c] + (8 - r)] = ch; c++; } } });
-  return map;
-}
-function pieceNode(ch) {
-  const p = el("div", "pc " + (ch === ch.toUpperCase() ? "w" : "b")); p.innerHTML = svgPiece(ch.toLowerCase()); return p;
-}
-function drawStockfish(box) {
-  const v = S.view; const map = fenBoard(v.fen); const flip = v.color === "b";
-  const wrap = el("div", "boardwrap"); const board = el("div", "chessb");
-  const legal = v.legal || []; const from = ui.sel;
-  const targets = new Set(from ? legal.filter(m => m.slice(0, 2) === from).map(m => m.slice(2, 4)) : []);
-  const movable = new Set(legal.map(m => m.slice(0, 2)));
-  for (let k = 0; k < 64; k++) {
-    const idx = flip ? 63 - k : k; const r = Math.floor(idx / 8), c = idx % 8;
-    const name = "abcdefgh"[c] + (8 - r);
-    const sq = el("div", "sq " + ((r + c) % 2 ? "dark" : "light"));
-    if (v.last && (v.last.slice(0, 2) === name || v.last.slice(2, 4) === name)) sq.classList.add("lastmv");
-    if (from === name) sq.classList.add("sel");
-    if (v.check === name) sq.classList.add("check");
-    if (targets.has(name)) { sq.classList.add("hint"); if (map[name]) sq.classList.add("cap"); }
-    if (map[name]) sq.appendChild(pieceNode(map[name]));
-    sq.onclick = () => clickChess(name, legal, movable, map);
-    board.appendChild(sq);
-  }
-  wrap.appendChild(board); box.appendChild(wrap);
-  if (v.sans && v.sans.length) {
-    const list = el("div", "moves glass");
-    let html = "";
-    v.sans.forEach((san, i) => { if (i % 2 === 0) html += "<b>" + (i / 2 + 1) + ".</b> "; html += san.replace(/[<>&]/g, "") + " "; });
-    list.innerHTML = html; box.appendChild(list); list.scrollTop = list.scrollHeight;
-  }
-}
-function clickChess(name, legal, movable, map) {
-  if (!myTurn()) { if (S.status === "active") toast(ui.thinking ? "Бот думает…" : "Сейчас ход бота"); return; }
-  if (ui.sel && ui.sel !== name) {
-    const options = legal.filter(m => m.slice(0, 4) === ui.sel + name);
-    if (options.length === 1) { ui.sel = null; moveChess(options[0]); return; }
-    if (options.length > 1) { askPromo(options); return; }
-  }
-  if (movable.has(name)) { ui.sel = ui.sel === name ? null : name; haptic(); renderBoard(); return; }
-  if (ui.sel) { ui.sel = null; renderBoard(); }
-}
-function askPromo(options) {
-  const modal = $("modal"); modal.innerHTML = "";
-  modal.appendChild(el("div", "h", "Во что превратить пешку?"));
-  const row = el("div", "promo"); const white = S.view.color === "w";
-  ["q", "r", "b", "n"].forEach(p => {
-    const move = options.find(m => m[4] === p); if (!move) return;
-    const b = el("button"); b.appendChild(pieceNode(white ? p.toUpperCase() : p));
-    b.onclick = () => { $("overlay").hidden = true; ui.sel = null; moveChess(move); };
-    row.appendChild(b);
-  });
-  modal.appendChild(row);
-  const cancel = el("button", "btn", "Отмена"); cancel.onclick = () => { $("overlay").hidden = true; }; modal.appendChild(cancel);
-  $("overlay").hidden = false;
-}
-async function moveChess(uci) {
-  ui.thinking = true; renderStatus();
-  try { await send({ uci }); } finally { ui.thinking = false; if (S) renderStatus(); }
-}
 
 function drawTtt(box) {
   const v = S.view; const wrap = el("div", "boardwrap");
   const grid = el("div", "grid glass");
   grid.style.gridTemplateColumns = `repeat(${v.w}, 1fr)`; grid.style.width = v.w === 3 ? "min(100%, 340px)" : "min(100%, 420px)";
+  const fresh = ui.anim && freshMove(v.last, ui.prev.view.last);
   v.cells.forEach((c, i) => {
     const cell = el("div", "cell");
     if (c !== null) cell.innerHTML = c === 0 ? svgX() : svgO();
-    if (v.last === i) cell.classList.add("last");
+    if (v.last === i) { cell.classList.add("last"); if (fresh) cell.classList.add("fresh"); }
     if (v.line && v.line.includes(i)) cell.classList.add("win");
     cell.onclick = () => { if (c === null && myTurn()) send({ cell: i }); else if (!myTurn() && S.status === "active") toast("Сейчас не твой ход"); };
     grid.appendChild(cell);
@@ -593,9 +559,14 @@ function drawFour(box) {
   const v = S.view; const wrap = el("div", "boardwrap");
   const grid = el("div", "grid four");
   grid.style.gridTemplateColumns = "repeat(7, 1fr)"; grid.style.width = "min(100%, 440px)";
+  const fresh = ui.anim && freshMove(v.last, ui.prev.view.last);
   v.cells.forEach((c, i) => {
     const cell = el("div", "cell");
-    if (c !== null) { const d = el("div", "disc p" + c); if (v.last !== i) d.style.animation = "none"; cell.appendChild(d); }
+    if (c !== null) {
+      const d = el("div", "disc p" + c);
+      if (fresh && v.last === i) { d.classList.add("drop"); d.style.setProperty("--fall", -(Math.floor(i / 7) + 1) * 118 + "%"); }
+      cell.appendChild(d);
+    }
     if (v.line && v.line.includes(i)) cell.classList.add("win");
     cell.onclick = () => { if (myTurn()) send({ col: i % 7 }); else if (S.status === "active") toast("Сейчас не твой ход"); };
     grid.appendChild(cell);
@@ -603,50 +574,153 @@ function drawFour(box) {
   wrap.appendChild(grid); box.appendChild(wrap);
 }
 
+function cIdx(k) { return S.you === 1 ? 63 - k : k; }
+function checkerPiece(p) { return el("div", "piece " + (p.toLowerCase() === "w" ? "w" : "b"), p === p.toUpperCase() ? "♛" : ""); }
 function drawCheckers(box) {
-  const v = S.view; const flip = S.you === 1;
+  const v = S.view;
   const wrap = el("div", "boardwrap"); const board = el("div", "checkers");
   const moves = v.moves || [];
   const options = moves.filter(mv => ui.prefix.every((sq, k) => mv.path[k] === sq));
   const next = new Set(ui.prefix.length ? options.map(mv => mv.path[ui.prefix.length]).filter(x => x !== undefined) : []);
-  const movable = new Set(moves.map(mv => mv.path[0]));
+  const must = myTurn() && !ui.prefix.length && moves.length && moves[0].taken.length ? new Set(moves.map(mv => mv.path[0])) : new Set();
+  const cells = {};
   for (let k = 0; k < 64; k++) {
-    const idx = flip ? 63 - k : k; const r = Math.floor(idx / 8), c = idx % 8;
-    const sq = el("div", "sq " + ((r + c) % 2 ? "dark" : "light"));
-    if (v.last && v.last.includes(idx)) sq.classList.add("lastmv");
+    const idx = cIdx(k); const r = Math.floor(idx / 8), c = idx % 8;
+    const sq = el("div", "sq " + ((r + c) % 2 ? "dark" : "light")); sq.dataset.idx = idx;
+    if (v.last && v.last.includes(idx) && !ui.prefix.length) sq.classList.add("lastmv");
     if (ui.prefix.includes(idx)) sq.classList.add("sel");
     if (next.has(idx)) sq.classList.add("hint");
-    if (v.taken && v.taken.includes(idx) && !ui.prefix.length) sq.classList.add("taken");
     const p = v.board[idx];
-    if (p !== "." && !(ui.prefix.length && ui.prefix[0] === idx && ui.prefix.length > 1)) {
-      const piece = el("div", "piece " + (p.toLowerCase() === "w" ? "w" : "b"), p === p.toUpperCase() ? "♛" : "");
-      if (movable.has(idx) && !ui.prefix.length) piece.classList.add("movable");
+    const moving = ui.prefix.length > 1 && ui.prefix[0] === idx;
+    if (p !== "." && !moving) {
+      const piece = checkerPiece(p);
+      if (must.has(idx)) piece.classList.add("must");
       sq.appendChild(piece);
     }
-    if (ui.prefix.length > 1 && idx === ui.prefix[ui.prefix.length - 1]) {
-      const p0 = v.board[ui.prefix[0]];
-      sq.appendChild(el("div", "piece " + (p0.toLowerCase() === "w" ? "w" : "b"), p0 === p0.toUpperCase() ? "♛" : ""));
-    }
-    sq.onclick = () => clickChecker(idx, moves);
-    board.appendChild(sq);
+    if (ui.prefix.length > 1 && idx === ui.prefix[ui.prefix.length - 1]) sq.appendChild(checkerPiece(v.board[ui.prefix[0]]));
+    cells[idx] = sq; board.appendChild(sq);
   }
   wrap.appendChild(board); box.appendChild(wrap);
+  if (ui.anim && v.last && v.last.length > 1 && freshMove(v.last, ui.prev.view.last)) {
+    const prevBoard = ui.prev.view.board; const path = v.last.slice(); const taken = (v.taken || []).slice(); const skip = ui.dropped;
+    ui.post.push(() => animateChecker(cells, path, taken, prevBoard, skip));
+  }
 }
-function clickChecker(idx, moves) {
+function animateChecker(cells, path, taken, prevBoard, skip) {
+  const endCell = cells[path[path.length - 1]];
+  const piece = endCell && endCell.querySelector(".piece");
+  const step = 170;
+  if (piece && piece.animate && !skip) {
+    const e = endCell.getBoundingClientRect();
+    const frames = path.map(i => { const r = cells[i].getBoundingClientRect(); return { transform: `translate(${r.left - e.left}px, ${r.top - e.top}px) scale(1.08)` }; });
+    frames[frames.length - 1] = { transform: "none" };
+    piece.style.zIndex = 5;
+    piece.animate(frames, { duration: 120 + step * (path.length - 1), easing: "ease-in-out" }).onfinish = () => { piece.style.zIndex = ""; };
+  }
+  taken.forEach((i, n) => {
+    const ch = prevBoard[i];
+    if (!ch || ch === "." || !cells[i]) return;
+    const ghost = checkerPiece(ch); ghost.classList.add("gone");
+    ghost.style.animationDelay = (skip ? n * 80 : step * (n + 1) - 40) + "ms";
+    cells[i].appendChild(ghost);
+  });
+}
+function clickChecker(idx) {
+  const moves = S.view.moves || [];
   if (!myTurn()) { if (S.status === "active") toast(S.you === null ? "Ты смотришь партию" : "Сейчас не твой ход"); return; }
-  if (moves.some(mv => mv.path[0] === idx) && (!ui.prefix.length || ui.prefix.length === 1)) {
+  if (moves.some(mv => mv.path[0] === idx) && ui.prefix.length <= 1) {
     ui.prefix = ui.prefix[0] === idx ? [] : [idx]; haptic(); renderBoard(); return;
   }
-  if (!ui.prefix.length) { if (moves.length && moves[0].taken.length) toast("Нужно бить!"); return; }
+  if (!ui.prefix.length) { if (moves.length && moves[0].taken.length) toast("Нужно бить — подсвечены шашки, которые могут"); return; }
+  stepChecker(idx, false);
+}
+function stepChecker(idx, dropped) {
+  const moves = S.view.moves || [];
   const cand = [...ui.prefix, idx];
   const fit = moves.filter(mv => cand.every((sq, k) => mv.path[k] === sq));
-  if (!fit.length) { ui.prefix = []; renderBoard(); return; }
+  if (!fit.length) { ui.prefix = []; renderBoard(); return false; }
   const done = fit.find(mv => mv.path.length === cand.length);
-  if (done) { ui.prefix = []; send({ path: done.path }); return; }
-  ui.prefix = cand; haptic(); renderBoard();
+  haptic();
+  if (done) {
+    ui.prefix = dropped ? cand : [];
+    ui.dropped = dropped;
+    renderBoard();
+    send({ path: done.path });
+    return true;
+  }
+  ui.prefix = cand;
+  renderBoard();
+  return true;
 }
+function ckSquareAt(x, y) {
+  const b = document.querySelector(".checkers"); if (!b) return null;
+  const r = b.getBoundingClientRect();
+  if (x < r.left || y < r.top || x >= r.right || y >= r.bottom) return null;
+  return cIdx(Math.floor((y - r.top) / (r.height / 8)) * 8 + Math.floor((x - r.left) / (r.width / 8)));
+}
+function ckCell(idx) { return idx === null || idx === undefined ? null : document.querySelector('.checkers [data-idx="' + idx + '"]'); }
+$("board").addEventListener("pointerdown", e => {
+  if (!S || S.kind !== "checkers" || e.button > 0) return;
+  const idx = ckSquareAt(e.clientX, e.clientY); if (idx === null) return;
+  const moves = S.view.moves || [];
+  const active = ui.prefix.length > 1 ? ui.prefix[ui.prefix.length - 1] : null;
+  const can = myTurn() && !busy && (active !== null ? idx === active : moves.some(mv => mv.path[0] === idx));
+  cdrag = { idx, x0: e.clientX, y0: e.clientY, moved: false, can, over: null, ghost: null };
+  if (can) { try { $("board").setPointerCapture(e.pointerId); } catch (err) {} e.preventDefault(); }
+});
+$("board").addEventListener("pointermove", e => {
+  if (!cdrag || !cdrag.can) return;
+  if (!cdrag.moved) {
+    if (Math.hypot(e.clientX - cdrag.x0, e.clientY - cdrag.y0) < 6) return;
+    cdrag.moved = true;
+    if (ui.prefix.length <= 1) ui.prefix = [cdrag.idx];
+    haptic(); renderBoard();
+    const cell = ckCell(cdrag.idx); const piece = cell && cell.querySelector(".piece:not(.gone)");
+    if (!piece) { cdrag = null; return; }
+    const r = piece.getBoundingClientRect();
+    const ghost = piece.cloneNode(true); ghost.classList.add("ghost"); ghost.classList.remove("must");
+    ghost.style.width = r.width + "px"; ghost.style.height = r.height + "px";
+    document.body.appendChild(ghost); piece.classList.add("src"); cdrag.ghost = ghost;
+  }
+  cdrag.ghost.style.left = e.clientX + "px"; cdrag.ghost.style.top = e.clientY + "px";
+  const over = ckSquareAt(e.clientX, e.clientY);
+  if (over !== cdrag.over) {
+    const a = ckCell(cdrag.over); if (a) a.classList.remove("over");
+    cdrag.over = over;
+    const b = ckCell(over); if (b && b.classList.contains("hint")) b.classList.add("over");
+  }
+  e.preventDefault();
+});
+function ckEnd(e, cancelled) {
+  const d = cdrag; cdrag = null;
+  if (!d) return;
+  if (ui.pending) { const p = ui.pending; ui.pending = null; setTimeout(() => apply(p), 0); }
+  if (!d.moved) { if (!cancelled && S && S.kind === "checkers") clickChecker(d.idx); return; }
+  const to = cancelled ? null : ckSquareAt(e.clientX, e.clientY);
+  if (to !== null && to !== d.idx) {
+    const moves = S.view.moves || [];
+    const cand = [...ui.prefix, to];
+    if (moves.some(mv => cand.every((sq, k) => mv.path[k] === sq))) {
+      d.ghost.remove();
+      stepChecker(to, true);
+      return;
+    }
+    haptic("error");
+  }
+  const home = ckCell(d.idx);
+  if (home && d.ghost.animate) {
+    const r = home.getBoundingClientRect();
+    d.ghost.animate([{ left: d.ghost.style.left, top: d.ghost.style.top }, { left: r.left + r.width / 2 + "px", top: r.top + r.height / 2 + "px" }], { duration: 160, easing: "ease-out" })
+      .onfinish = () => { d.ghost.remove(); renderBoard(); };
+  } else { d.ghost.remove(); renderBoard(); }
+}
+$("board").addEventListener("pointerup", e => ckEnd(e, false));
+$("board").addEventListener("pointercancel", e => ckEnd(e, true));
+$("board").addEventListener("contextmenu", e => { if (S && S.kind === "checkers") e.preventDefault(); });
 
 const SIZE = 10;
+const LETTERS = "абвгдежзик";
+function cellName(i) { return LETTERS[i % SIZE] + (Math.floor(i / SIZE) + 1); }
 function toSpec(cells) {
   const r = Math.floor(cells[0] / SIZE), c = cells[0] % SIZE;
   const h = cells.length > 1 && cells[1] - cells[0] === 1 ? 1 : 0;
@@ -670,23 +744,49 @@ function rotateShip() {
   const s = ui.fleet[ui.shipSel]; if (s[2] === 1) return;
   s[3] = s[3] ? 0 : 1; haptic(); render();
 }
-function seaGrid(cls) { const g = el("div", "sea " + (cls || "")); g.style.gridTemplateColumns = `repeat(${SIZE}, 1fr)`; return g; }
+function hullParts(ships) {
+  const out = {};
+  ships.forEach(cells => {
+    const s = cells.slice().sort((a, b) => a - b);
+    const dir = s.length > 1 && s[1] - s[0] === 1 ? "h" : s.length > 1 ? "v" : "h";
+    s.forEach((c, k) => { out[c] = dir + " " + (s.length === 1 ? "one" : k === 0 ? "bow" : k === s.length - 1 ? "stern" : "mid"); });
+  });
+  return out;
+}
+function seaGrid(cls) {
+  const g = el("div", "sea " + (cls || ""));
+  g.style.gridTemplateColumns = `14px repeat(${SIZE}, 1fr)`;
+  g.appendChild(el("div", "lab"));
+  for (let c = 0; c < SIZE; c++) g.appendChild(el("div", "lab", LETTERS[c]));
+  return g;
+}
 function drawShips(box) {
   const v = S.view; const me = S.you;
   if (v.phase === "place" && me !== null && !v.ready[me]) {
     const fleet = ui.fleet || []; const bad = badShips(fleet); const at = {};
-    fleet.forEach((s, i) => cellsOf(s).forEach(([r, c]) => { at[r * SIZE + c] = i; }));
+    const hull = {};
+    fleet.forEach((s, i) => {
+      const cells = cellsOf(s).filter(([r, c]) => r >= 0 && c >= 0 && r < SIZE && c < SIZE).map(([r, c]) => r * SIZE + c);
+      cells.forEach(x => { at[x] = i; });
+      Object.assign(hull, hullParts([cells]));
+    });
     const g = seaGrid("target");
     for (let i = 0; i < SIZE * SIZE; i++) {
+      if (i % SIZE === 0) g.appendChild(el("div", "lab", String(i / SIZE + 1)));
       const c = el("div", "c"); const owner = at[i];
-      if (owner !== undefined) { c.classList.add("ship"); if (owner === ui.shipSel) c.classList.add("sel"); if (bad.has(owner)) c.classList.add("bad"); }
+      if (owner !== undefined) {
+        c.appendChild(el("div", "hull " + hull[i]));
+        if (owner === ui.shipSel) c.classList.add("sel");
+        if (bad.has(owner)) c.classList.add("bad");
+      }
       c.onclick = () => {
         if (owner !== undefined) { ui.shipSel = ui.shipSel === owner ? null : owner; haptic(); render(); return; }
         if (ui.shipSel !== null) { const s = ui.fleet[ui.shipSel]; s[0] = Math.floor(i / SIZE); s[1] = i % SIZE; haptic(); render(); }
       };
       g.appendChild(c);
     }
-    const wrap = el("div", "boardwrap"); wrap.appendChild(g); box.appendChild(wrap);
+    const wrap = el("div", "boardwrap"); const col = el("div"); col.style.width = "min(100%, 420px)";
+    col.appendChild(g); wrap.appendChild(col); box.appendChild(wrap);
     return;
   }
   const enemy = me === null ? 1 : 1 - me; const own = me === null ? 0 : me;
@@ -694,19 +794,30 @@ function drawShips(box) {
   box.appendChild(seaBoard(v, enemy, true));
   box.appendChild(el("div", "seatitle", me === null ? "Поле: " + nameOf(own) : "Твоё поле"));
   box.appendChild(seaBoard(v, own, false));
+  const log = shipLog(v); if (log) box.appendChild(log);
 }
 function seaBoard(v, owner, attack) {
   const b = v.boards[owner];
-  const ship = new Set(b.ships.flat()); const hits = new Set(b.hits); const misses = new Set(b.misses);
-  const sunk = new Set(b.ships.filter(s => s.every(c => hits.has(c))).flat());
-  const g = seaGrid(attack ? "target" : "small");
+  const hits = new Set(b.hits); const misses = new Set(b.misses); const auto = new Set(b.auto || []);
+  const sunkShips = b.ships.filter(s => s.every(c => hits.has(c)));
+  const sunk = new Set(sunkShips.flat());
+  const hull = hullParts(b.ships);
+  const g = seaGrid(attack ? "target" : "");
   const last = v.last && v.last[0] === 1 - owner ? v.last[1] : null;
+  const pv = ui.anim && ui.prev.view.boards ? ui.prev.view : null;
+  const fresh = !!pv && last !== null && freshMove(v.last, pv.last);
+  const prevAuto = fresh ? new Set(pv.boards[owner].auto || []) : null;
+  const newSunk = fresh && sunk.has(last) ? new Set(sunkShips.find(s => s.includes(last))) : null;
+  let target = null;
   for (let i = 0; i < SIZE * SIZE; i++) {
+    if (i % SIZE === 0) g.appendChild(el("div", "lab", String(i / SIZE + 1)));
     const c = el("div", "c");
-    if (ship.has(i)) c.classList.add("ship");
+    if (hull[i]) c.appendChild(el("div", "hull " + hull[i]));
     if (sunk.has(i)) c.classList.add("sunk"); else if (hits.has(i)) c.classList.add("hit");
-    else if (misses.has(i)) c.classList.add("miss");
-    if (i === last) c.classList.add("lastshot");
+    else if (auto.has(i)) c.classList.add("auto"); else if (misses.has(i)) c.classList.add("miss");
+    if (i === last) { c.classList.add("lastshot"); if (fresh) { c.classList.add("late"); target = c; } }
+    if (newSunk && newSunk.has(i)) c.classList.add("sinking");
+    if (fresh && auto.has(i) && !prevAuto.has(i)) c.classList.add("late");
     if (attack) c.onclick = () => {
       if (!myTurn()) { if (S.status === "active") toast(S.you === null ? "Ты смотришь игру" : "Сейчас стреляет соперник"); return; }
       if (hits.has(i) || misses.has(i)) return;
@@ -714,10 +825,45 @@ function seaBoard(v, owner, attack) {
     };
     g.appendChild(c);
   }
-  const wrap = el("div", "boardwrap"); const col = el("div"); col.style.width = attack ? "min(100%, 420px)" : "min(70%, 300px)";
-  g.style.width = "100%"; col.appendChild(g);
+  if (target) { const hit = hits.has(last); ui.post.push(() => dropBomb(g, target, hit)); }
+  const wrap = el("div", "boardwrap"); const col = el("div"); col.style.width = attack ? "min(100%, 420px)" : "min(78%, 320px)";
+  col.appendChild(g);
   col.appendChild(el("div", "fleetleft", "Осталось кораблей: " + b.left.length + (b.left.length ? " (" + b.left.join(", ") + ")" : "")));
   wrap.appendChild(col); return wrap;
+}
+function dropBomb(grid, cell, hit) {
+  const g = grid.getBoundingClientRect(), r = cell.getBoundingClientRect();
+  const x = r.left - g.left + r.width / 2, y = r.top - g.top + r.height / 2;
+  const bomb = el("div", "bomb"); bomb.style.left = x - 9 + "px"; bomb.style.top = y - 9 + "px";
+  grid.appendChild(bomb);
+  const sx = g.width - x + 24, sy = -Math.min(70, y + 10);
+  const boom = () => {
+    bomb.remove();
+    const fx = el("div", hit ? "blast" : "splash");
+    fx.style.left = x + "px"; fx.style.top = y + "px";
+    fx.style.width = fx.style.height = r.width * (hit ? 2.6 : 1.8) + "px";
+    grid.appendChild(fx); setTimeout(() => fx.remove(), 380);
+    haptic(hit ? "heavy" : "light");
+  };
+  if (!bomb.animate) { boom(); return; }
+  bomb.animate([
+    { transform: `translate(${sx}px, ${sy}px) rotate(0deg) scale(.8)`, opacity: 0 },
+    { transform: `translate(${sx * .45}px, ${sy - 26}px) rotate(-160deg) scale(1.05)`, opacity: 1, offset: .45 },
+    { transform: "translate(0, 0) rotate(-340deg) scale(.85)", opacity: 1 },
+  ], { duration: 450, easing: "ease-in" }).onfinish = boom;
+}
+function shipLog(v) {
+  const log = v.log || [];
+  if (!log.length) return null;
+  const box = el("div", "log glass");
+  box.appendChild(el("div", "logtitle", "Ходы"));
+  const words = { miss: "мимо", hit: "ранил", sunk: "убил" };
+  log.slice().reverse().forEach(([who, cell, res]) => {
+    const d = el("div");
+    d.append(el("b", "", nameOf(who)), document.createTextNode(": " + cellName(cell) + " — "), el("span", res, words[res] || res));
+    box.appendChild(d);
+  });
+  return box;
 }
 
 const CARD_TEXT = { S: "⊘", R: "⇄", "+": "+2", W: "★", 4: "+4" };
@@ -728,26 +874,29 @@ function ucard(card, extra) {
   c.appendChild(el("span", "corner", val));
   return c;
 }
+function cardBack() { const b = el("div", "ucard back"); b.appendChild(el("span", "", "UNO")); return b; }
 function drawUno(box) {
   const v = S.view; const mine = myTurn();
   const table = el("div", "table glass");
-  const deck = el("div", "ucard back deck" + (mine && !v.drew ? " can" : ""));
-  deck.appendChild(el("span", "", "UNO"));
+  const deck = cardBack(); deck.classList.add("deck"); deck.id = "unoDeck";
+  if (mine && !v.drew) deck.classList.add("can");
   deck.onclick = () => { if (mine && !v.drew) send({ draw: true }); else if (S.status === "active" && S.you !== null) toast(mine ? "Ты уже взял карту" : "Сейчас не твой ход"); };
   const info = el("div", "tableinfo");
   info.append(el("div", "", "колода: " + v.deck));
-  const color = el("div", "colordot " + v.color); info.appendChild(color);
+  info.appendChild(el("div", "colordot " + v.color));
   info.append(el("div", "", v.dir === 1 ? "↻ по часовой" : "↺ против"));
-  table.append(deck, ucard(v.top, "big"), info);
+  const top = ucard(v.top, "big"); top.id = "unoTop";
+  table.append(deck, top, info);
   box.appendChild(table);
   if (S.you !== null) {
-    const hand = el("div", "hand glass");
+    const hand = el("div", "hand glass"); hand.id = "unoHand";
     v.hand.forEach((card, i) => {
       const can = v.playable.includes(i);
       const c = ucard(card, mine ? (can ? "play" : "dim") : "");
       c.onclick = () => {
         if (!mine) { toast("Сейчас не твой ход"); return; }
         if (!can) { haptic("error"); toast("Эту карту положить нельзя"); return; }
+        ui.playedRect = c.getBoundingClientRect();
         if (card[0] === "w") { pickColor(i); return; }
         send({ play: i });
       };
@@ -759,6 +908,65 @@ function drawUno(box) {
   const log = el("div", "log glass");
   v.log.slice().reverse().forEach(line => { const d = el("div"); d.appendChild(fillNames(line)); log.appendChild(d); });
   box.appendChild(log);
+  if (ui.anim && ui.prev.view.counts) { const pv = ui.prev.view; const played = ui.playedRect; ui.post.push(() => animateUno(pv, v, played)); }
+  else if (!ui.dealt) ui.post.push(dealUno);
+  ui.dealt = true;
+}
+function flyCard(node, from, to, delay, done) {
+  if (!from || !to || !node.animate) { if (done) done(); return; }
+  node.classList.add("fly");
+  Object.assign(node.style, { left: to.left + "px", top: to.top + "px", width: to.width + "px", height: to.height + "px", fontSize: Math.round(to.width * .375) + "px", borderWidth: to.width < 40 ? "2px" : "" });
+  document.body.appendChild(node);
+  const dx = from.left + from.width / 2 - (to.left + to.width / 2), dy = from.top + from.height / 2 - (to.top + to.height / 2);
+  const s = from.width / to.width;
+  node.animate([
+    { transform: `translate(${dx}px, ${dy}px) scale(${s}) rotate(-8deg)` },
+    { transform: "none" },
+  ], { duration: 420, delay, easing: "cubic-bezier(.2,.8,.2,1)", fill: "backwards" }).onfinish = () => { node.remove(); if (done) done(); };
+}
+function chipRect(i) {
+  const c = document.querySelector('.chip[data-idx="' + i + '"]');
+  if (!c) return null;
+  const r = c.getBoundingClientRect();
+  return { left: r.left + 6, top: r.top + 2, width: 30, height: 44 };
+}
+function dealUno() {
+  const deck = $("unoDeck"), hand = $("unoHand");
+  if (!deck || !hand) return;
+  const d = deck.getBoundingClientRect();
+  [...hand.querySelectorAll(".ucard")].forEach((c, j) => {
+    const r = c.getBoundingClientRect();
+    c.style.visibility = "hidden";
+    flyCard(c.cloneNode(true), d, r, j * 70, () => { c.style.visibility = ""; });
+  });
+}
+function animateUno(pv, v, played) {
+  const deck = $("unoDeck"), top = $("unoTop"), hand = $("unoHand");
+  if (!deck || !top) return;
+  const deckR = deck.getBoundingClientRect(), topR = top.getBoundingClientRect();
+  const me = S.you;
+  v.counts.forEach((n, i) => {
+    const before = pv.counts[i];
+    if (before === undefined || n === before) return;
+    if (n < before && pv.top !== undefined) {
+      const src = i === me ? (played || (hand && hand.getBoundingClientRect())) : chipRect(i);
+      top.style.visibility = "hidden";
+      flyCard(ucard(v.top, "big"), src, topR, 0, () => { top.style.visibility = ""; });
+      haptic("light");
+    } else if (n > before) {
+      const k = Math.min(n - before, 6);
+      if (i === me && hand) {
+        [...hand.querySelectorAll(".ucard")].slice(-k).forEach((c, j) => {
+          const r = c.getBoundingClientRect();
+          c.style.visibility = "hidden";
+          flyCard(c.cloneNode(true), deckR, r, 150 + j * 110, () => { c.style.visibility = ""; });
+        });
+      } else {
+        const cr = chipRect(i);
+        for (let j = 0; j < k; j++) flyCard(cardBack(), deckR, cr, 150 + j * 110);
+      }
+    }
+  });
 }
 function pickColor(i) {
   const modal = $("modal"); modal.innerHTML = "";
@@ -769,7 +977,7 @@ function pickColor(i) {
     b.onclick = () => { $("overlay").hidden = true; send({ play: i, color: k }); };
     grid.appendChild(b);
   });
-  const cancel = el("button", "btn", "Отмена"); cancel.onclick = () => { $("overlay").hidden = true; };
+  const cancel = el("button", "btn", "Отмена"); cancel.onclick = () => { $("overlay").hidden = true; ui.playedRect = null; };
   modal.append(grid, cancel); $("overlay").hidden = false;
 }
 
@@ -783,10 +991,21 @@ function drawMines(box) {
   const g = el("div", "mines");
   g.style.gridTemplateColumns = `repeat(${v.w}, 1fr)`;
   const mines = new Set(v.mines); const ended = !!v.ended;
+  const pv = ui.anim && ui.prev.view.cells ? ui.prev.view : null;
+  const opened = pv ? v.cells.map((val, i) => val >= 0 && pv.cells[i] < 0 ? i : -1).filter(i => i >= 0) : [];
+  const origin = ui.lastOpen !== null && opened.includes(ui.lastOpen) ? ui.lastOpen : opened[0];
+  const blew = pv && ended && !pv.ended && v.boom !== null && v.boom !== undefined;
+  const dist = (a, b) => Math.hypot(Math.floor(a / v.w) - Math.floor(b / v.w), a % v.w - b % v.w);
   for (let i = 0; i < v.w * v.h; i++) {
     const c = el("div", "m"); const val = v.cells[i];
-    if (val >= 0) { c.classList.add("open"); if (val > 0) { c.textContent = val; c.classList.add("n" + val); } ui.flags.delete(i); }
-    else if (ended && mines.has(i)) { c.classList.add("mine"); if (i === v.boom) c.classList.add("boom"); }
+    if (val >= 0) {
+      c.classList.add("open"); if (val > 0) { c.textContent = val; c.classList.add("n" + val); } ui.flags.delete(i);
+      if (opened.length && pv.cells[i] < 0) { c.classList.add("pop"); c.style.animationDelay = Math.min(dist(origin, i) * 30, 600) + "ms"; }
+    }
+    else if (ended && mines.has(i)) {
+      c.classList.add("mine"); if (i === v.boom) c.classList.add("boom");
+      if (blew) { c.classList.add("blow"); c.style.animationDelay = Math.min(dist(v.boom, i) * 70, 1400) + "ms"; }
+    }
     else if (ui.flags.has(i)) { c.classList.add("flag"); if (ended && !mines.has(i)) c.classList.add("wrong"); }
     let pressTimer = null, longPressed = false;
     c.addEventListener("pointerdown", () => { longPressed = false; pressTimer = setTimeout(() => { longPressed = true; toggleFlag(i); }, 380); });
@@ -795,13 +1014,15 @@ function drawMines(box) {
     c.addEventListener("contextmenu", e => e.preventDefault());
     c.onclick = () => {
       if (longPressed || ended || S.you === null || S.status !== "active") return;
-      if (val >= 0) { if (val > 0) send({ chord: i, flags: [...ui.flags] }); return; }
+      if (val >= 0) { if (val > 0) { ui.lastOpen = i; send({ chord: i, flags: [...ui.flags] }); } return; }
       if (ui.flagMode) { toggleFlag(i); return; }
       if (ui.flags.has(i)) return;
+      ui.lastOpen = i;
       send({ open: i });
     };
     g.appendChild(c);
   }
+  if (blew) haptic("error");
   const wrap = el("div", "boardwrap"); g.style.width = "100%"; wrap.appendChild(g); box.appendChild(wrap);
 }
 function toggleFlag(i) {
@@ -829,6 +1050,7 @@ async function loop() {
 }
 
 (async function start() {
+  if (/^stockfish(-|_|$)/i.test(startParam)) return;
   if (!inTg) { $("splashText").textContent = "Открой игру через Telegram — кнопкой «Открыть игру» под сообщением бота."; return; }
   if (!kind) { $("splashText").textContent = "Не понял, какую игру открыть."; return; }
   if (needServer) {

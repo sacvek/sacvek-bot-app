@@ -337,7 +337,9 @@ const FILES = "abcdefgh";
 
 const params = new URLSearchParams(location.search);
 const startParam = (tg && tg.initDataUnsafe && tg.initDataUnsafe.start_param) || "";
-const redirecting = /^(checkers|ships|ttt|four|uno|mines|stockfish)(-|_|$)/i.test(startParam);
+const redirecting = /^(checkers|ships|ttt|four|uno|mines)(-|_|$)/i.test(startParam);
+const botMatch = startParam.match(/^stockfish(?:-([0-9a-f]{4,32}))?(?:_(.+))?$/i);
+const botMode = !!botMatch;
 if (redirecting) location.replace("games.html" + location.search + location.hash);
 let gameId = params.get("game") || "";
 let API = "";
@@ -346,7 +348,12 @@ const SERVER_INFO = [
   "https://api.github.com/repos/sacvek/sacvek-bot-app/contents/server.json?ref=server",
   "https://raw.githubusercontent.com/sacvek/sacvek-bot-app/server/server.json",
 ];
-if (!gameId && startParam) {
+if (botMode) {
+  gameId = botMatch[1] || "";
+  const host = botMatch[2] ? botMatch[2].replace(/_/g, ".") : "";
+  if (/^[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(host)) API = "https://" + host + "/";
+  else needServer = true;
+} else if (!gameId && startParam) {
   const short = startParam.match(/^chess(?:-([0-9a-f]{4,32}))?$/i);
   const cut = startParam.indexOf("_");
   if (short) {
@@ -461,6 +468,31 @@ async function api(path, body) {
   return data;
 }
 
+function fromGame(d) {
+  const v = d.view || {};
+  const human = v.color === "b" ? "b" : "w";
+  const botSide = human === "w" ? "b" : "w";
+  const me = d.players && d.players[0] ? d.players[0] : { id: 0, name: "Игрок" };
+  const robot = { id: 0, name: (v.engine || "Бот") + " · ур. " + v.level, bot: true };
+  const r = d.result || null;
+  let result = null;
+  if (d.status === "finished" && r) result = r.draw ? "1/2-1/2" : (((r.winners || []).length ? human : botSide) === "w" ? "1-0" : "0-1");
+  const fen = v.fen || v.start_fen || "";
+  return {
+    version: d.version, status: d.status, start_fen: v.start_fen, history: v.history || [],
+    you: d.you === 0 ? human : null, turn: fen.split(" ")[1] || "w", check: v.check || null, legal: v.legal || [],
+    premoves: [], draw_offer: null, result, reason: r ? r.reason || "" : "",
+    white: human === "w" ? me : robot, black: human === "w" ? robot : me,
+    clock: { timed: false, label: "уровень " + v.level + " — " + (v.level_name || "") },
+  };
+}
+
+async function fetchState(since) {
+  const path = (botMode ? "api/g/state?game=" : "api/state?game=") + encodeURIComponent(gameId) + (since === undefined ? "" : "&since=" + Math.floor(since));
+  const data = await api(path);
+  return botMode ? fromGame(data) : data;
+}
+
 function parseFen(fen) {
   const map = {};
   const rows = fen.split(" ")[0].split("/");
@@ -479,7 +511,7 @@ function positions() { return [S.start_fen].concat(S.history.map(h => h.fen)); }
 function ply() { return view === null ? S.history.length : view; }
 function live() { return view === null || view === S.history.length; }
 function myTurn() { return S.status === "active" && S.you && S.turn === S.you && live(); }
-function canPremove() { return S.status === "active" && S.you && S.turn !== S.you && live(); }
+function canPremove() { return !botMode && S.status === "active" && S.you && S.turn !== S.you && live(); }
 
 function visualMove(map, uci) {
   const from = uci.slice(0, 2), to = uci.slice(2, 4);
@@ -766,7 +798,7 @@ function renderPlayer(el, color, mat) {
   el.innerHTML = "";
   const av = document.createElement("div");
   av.className = "avatar " + color;
-  av.textContent = (info.name || "?").trim().charAt(0).toUpperCase() || "?";
+  av.textContent = info.bot ? "🤖" : (info.name || "?").trim().charAt(0).toUpperCase() || "?";
   if (info.id && avatars[info.id] !== false) {
     const img = new Image();
     img.alt = "";
@@ -834,7 +866,7 @@ function renderStatus() {
   let text;
   if (!S.you) text = "Ходят " + side;
   else if (S.turn === S.you) text = S.check ? "Тебе шах — твой ход" : "Твой ход";
-  else text = "Ход соперника";
+  else text = botMode ? "🤖 Бот думает…" : "Ход соперника";
   el.textContent = text;
   if (!S.you) {
     const s = document.createElement("small");
@@ -892,6 +924,7 @@ function renderControls() {
   const offerBtn = $("drawOffer");
   offerBtn.disabled = busy || S.draw_offer === "you";
   offerBtn.textContent = S.draw_offer === "you" ? "Ничья предложена" : "Предложить ничью";
+  offerBtn.classList.toggle("hidden", botMode);
   $("resign").disabled = busy;
 }
 
@@ -1030,6 +1063,19 @@ async function sendMove(uci) {
   selected = null;
   haptic("light");
   try {
+    if (botMode) {
+      const before = S.history.length;
+      $("status").textContent = "🤖 Бот думает…";
+      const next = fromGame(await api("api/g/act", { game: gameId, action: { uci } }));
+      ownMove = true;
+      if (next.history.length >= before + 2) {
+        const human = next.history.slice(0, before + 1);
+        apply(Object.assign({}, next, { history: human, turn: S.you === "w" ? "b" : "w", legal: [], check: null,
+          status: "active", result: null, version: next.version - 0.5 }), false);
+        setTimeout(() => apply(next, true), 380);
+      } else apply(next, false);
+      return;
+    }
     const next = await api("api/move", { game: gameId, uci });
     ownMove = true;
     apply(next, false);
@@ -1048,7 +1094,8 @@ async function sendAction(path, body) {
   busy = true;
   renderControls();
   try {
-    apply(await api(path, Object.assign({ game: gameId }, body || {})), false);
+    if (botMode) apply(fromGame(await api("api/g/act", { game: gameId, action: { resign: true } })), false);
+    else apply(await api(path, Object.assign({ game: gameId }, body || {})), false);
   } catch (e) {
     haptic("error");
     toast(e.message);
@@ -1066,7 +1113,7 @@ function confirmBox(text, cb) {
 
 async function refresh() {
   try {
-    const call = () => api("api/state?game=" + encodeURIComponent(gameId));
+    const call = () => fetchState();
     apply(await (S ? call() : connect(call)), true);
   } catch (e) {
     if (!S) {
@@ -1085,7 +1132,7 @@ async function loop() {
       continue;
     }
     try {
-      deliver(await api("api/state?game=" + encodeURIComponent(gameId) + "&since=" + S.version));
+      deliver(await fetchState(S.version));
     } catch (e) {
       await sleep(2000);
     }
@@ -1378,7 +1425,7 @@ async function openHub() {
   }
   if (!gameId && needServer) {
     try {
-      gameId = (await connect(() => api("api/active"))).game;
+      gameId = (await connect(() => api(botMode ? "api/g/active?kind=stockfish" : "api/active"))).game;
     } catch (e) {
       $("splashText").textContent = e.message;
       return;
@@ -1388,7 +1435,7 @@ async function openHub() {
     $("splashText").textContent = "Не понял, какую партию открыть.";
     return;
   }
-  document.title = "Шахматы";
+  document.title = botMode ? "Шахматы с ботом" : "Шахматы";
   if (await refresh()) loop();
 })();
 </script>
