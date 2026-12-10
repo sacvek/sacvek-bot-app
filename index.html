@@ -1293,7 +1293,11 @@ async function openHub() {
   creator.appendChild(el("h3", "", "Создатель"));
   const crow = el("div", "row2");
   const cava = el("div", "ava", info.creator.username.charAt(0).toUpperCase());
-  photo(cava, "avatar/creator");
+  const own = new Image();
+  own.alt = "";
+  own.onload = () => { cava.textContent = ""; cava.appendChild(own); };
+  own.onerror = () => photo(cava, "avatar/creator");
+  own.src = "creator.jpg";
   const ctxt = el("div", "txt");
   ctxt.append(el("div", "t1", "@" + info.creator.username), el("div", "t2", "Вопросы, идеи и ошибки — сюда"));
   const cbtn = el("button", "btn", "Написать");
