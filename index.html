@@ -213,8 +213,9 @@ body {
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
 .hub { display: flex; flex-direction: column; gap: 12px; }
 .hero { padding: 20px 18px; text-align: center; }
+.logo img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .logo {
-  width: 72px; height: 72px; margin: 0 auto 10px; border-radius: 22px;
+  width: 72px; height: 72px; margin: 0 auto 10px; border-radius: 22px; overflow: hidden;
   display: grid; place-items: center; font-size: 34px; font-weight: 800;
   background: linear-gradient(145deg, var(--accent), #4fd1c5); box-shadow: 0 10px 30px rgba(139, 123, 255, .4);
 }
@@ -1271,9 +1272,17 @@ async function openHub() {
   }
   const hub = $("hub");
   hub.innerHTML = "";
+  const photo = (box, url) => {
+    const img = new Image();
+    img.alt = "";
+    img.onload = () => { box.textContent = ""; box.appendChild(img); };
+    img.src = API + url;
+  };
 
   const hero = el("div", "hero glass");
-  hero.append(el("div", "logo", "S"), el("h1", "", "sacvek бот"),
+  const logo = el("div", "logo", "S");
+  photo(logo, "avatar/bot");
+  hero.append(logo, el("h1", "", "sacvek бот"),
     el("p", "", "Помогаю следить за чатами: ночной режим, ранги, настройки для каждого чата — и игры прямо в чате."));
   const add = el("button", "btn primary", "➕ Добавить бота в группу");
   add.onclick = () => openLink("https://t.me/" + info.bot.username + "?startgroup=true");
@@ -1284,6 +1293,7 @@ async function openHub() {
   creator.appendChild(el("h3", "", "Создатель"));
   const crow = el("div", "row2");
   const cava = el("div", "ava", info.creator.username.charAt(0).toUpperCase());
+  photo(cava, "avatar/creator");
   const ctxt = el("div", "txt");
   ctxt.append(el("div", "t1", "@" + info.creator.username), el("div", "t2", "Вопросы, идеи и ошибки — сюда"));
   const cbtn = el("button", "btn", "Написать");
