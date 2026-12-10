@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<title>Шахматы</title>
+<title>sacvek бот</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
@@ -211,6 +211,33 @@ body {
   opacity: 0; transition: opacity .2s, transform .2s; z-index: 30; pointer-events: none;
 }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
+.hub { display: flex; flex-direction: column; gap: 12px; }
+.hero { padding: 20px 18px; text-align: center; }
+.logo {
+  width: 72px; height: 72px; margin: 0 auto 10px; border-radius: 22px;
+  display: grid; place-items: center; font-size: 34px; font-weight: 800;
+  background: linear-gradient(145deg, var(--accent), #4fd1c5); box-shadow: 0 10px 30px rgba(139, 123, 255, .4);
+}
+.hero h1 { margin: 0; font-size: 24px; }
+.hero p { margin: 6px 0 14px; color: var(--muted); font-weight: 600; font-size: 14px; line-height: 1.4; }
+.hero .btn { width: 100%; }
+.card2 { padding: 14px; }
+.card2 h3 { margin: 0 0 10px; font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); font-weight: 800; }
+.row2 { display: flex; align-items: center; gap: 12px; padding: 8px 0; }
+.row2 + .row2 { border-top: 1px solid var(--line); }
+.row2 .ava { width: 42px; height: 42px; border-radius: 13px; flex: none; overflow: hidden; display: grid; place-items: center; font-weight: 800; font-size: 18px; background: linear-gradient(145deg, #3a3d55, #14151f); border: 1px solid var(--line); }
+.row2 .ava img { width: 100%; height: 100%; object-fit: cover; }
+.row2 .txt { flex: 1; min-width: 0; }
+.row2 .t1 { font-weight: 700; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row2 .t2 { color: var(--muted); font-size: 12px; font-weight: 600; margin-top: 2px; }
+.row2 .btn { padding: 8px 12px; font-size: 13px; }
+.sec { margin-top: 6px; }
+.sec + .sec { margin-top: 14px; }
+.sec b { display: block; font-size: 14px; margin-bottom: 6px; color: var(--accent-2); }
+.cmd { display: flex; gap: 8px; align-items: baseline; padding: 4px 0; font-size: 14px; }
+.cmd code { flex: none; font-family: inherit; font-weight: 800; background: var(--glass-strong); border: 1px solid var(--line); border-radius: 8px; padding: 2px 8px; }
+.cmd span { color: var(--muted); font-weight: 600; }
+.note { color: var(--muted); font-size: 12px; font-weight: 600; margin-top: 10px; line-height: 1.4; }
 .splash { min-height: 70vh; display: grid; place-items: center; text-align: center; color: var(--muted); font-weight: 700; padding: 20px; }
 .splash .big { font-size: 54px; margin-bottom: 8px; }
 </style>
@@ -220,6 +247,8 @@ body {
 
 <div class="app" id="app">
   <div class="splash" id="splash"><div><div class="big" id="splashPiece"></div><div id="splashText">Загружаю партию…</div></div></div>
+
+  <div id="hub" class="hub hidden"></div>
 
   <div id="game" class="hidden" style="display:flex;flex-direction:column;gap:12px">
     <div class="player glass" id="topPlayer"></div>
@@ -1183,7 +1212,113 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden && S)
 
 $("splashPiece").appendChild(Object.assign(pieceEl("N"), { style: "width:64px;height:64px;margin:0 auto" }));
 
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+
+function openLink(url) {
+  if (inTg && tg.openTelegramLink && /^https:\/\/t\.me\//.test(url)) tg.openTelegramLink(url);
+  else window.open(url, "_blank");
+}
+
+function members(n) {
+  const m10 = n % 10, m100 = n % 100;
+  const w = m10 === 1 && m100 !== 11 ? "участник" : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? "участника" : "участников";
+  return n + " " + w;
+}
+
+async function openHub() {
+  document.title = "sacvek бот";
+  $("splashPiece").textContent = "🤖";
+  $("splashText").textContent = "Загружаю…";
+  const found = await findServer();
+  if (!found) {
+    $("splashText").textContent = "Бот сейчас недоступен. Попробуй через минуту.";
+    return;
+  }
+  API = found;
+  let info;
+  try {
+    info = await api("api/info");
+  } catch (e) {
+    $("splashText").textContent = e.message;
+    return;
+  }
+  const hub = $("hub");
+  hub.innerHTML = "";
+
+  const hero = el("div", "hero glass");
+  hero.append(el("div", "logo", "S"), el("h1", "", "sacvek бот"),
+    el("p", "", "Помогаю следить за чатами: ночной режим, ранги, настройки для каждого чата — и игры прямо в чате."));
+  const add = el("button", "btn primary", "➕ Добавить бота в группу");
+  add.onclick = () => openLink("https://t.me/" + info.bot.username + "?startgroup=true");
+  hero.appendChild(add);
+  hub.appendChild(hero);
+
+  const creator = el("div", "card2 glass");
+  creator.appendChild(el("h3", "", "Создатель"));
+  const crow = el("div", "row2");
+  const cava = el("div", "ava", info.creator.username.charAt(0).toUpperCase());
+  const ctxt = el("div", "txt");
+  ctxt.append(el("div", "t1", "@" + info.creator.username), el("div", "t2", "Вопросы, идеи и ошибки — сюда"));
+  const cbtn = el("button", "btn", "Написать");
+  cbtn.onclick = () => openLink(info.creator.link);
+  crow.append(cava, ctxt, cbtn);
+  creator.appendChild(crow);
+  hub.appendChild(creator);
+
+  const cmds = el("div", "card2 glass");
+  cmds.appendChild(el("h3", "", "Команды"));
+  for (const sec of info.sections) {
+    if (!sec.items.length) continue;
+    const box = el("div", "sec");
+    box.appendChild(el("b", "", sec.name));
+    for (const it of sec.items) {
+      const line = el("div", "cmd");
+      line.append(el("code", "", it.cmd), el("span", "", it.about));
+      box.appendChild(line);
+    }
+    cmds.appendChild(box);
+  }
+  hub.appendChild(cmds);
+
+  const groups = el("div", "card2 glass");
+  groups.appendChild(el("h3", "", "Группы с ботом · " + info.groups.length));
+  if (!info.groups.length) groups.appendChild(el("div", "note", "Пока ни одной — добавь бота в свою группу."));
+  for (const g of info.groups) {
+    const row = el("div", "row2");
+    const ava = el("div", "ava", (g.title || "?").trim().charAt(0).toUpperCase());
+    if (g.photo) {
+      const img = new Image();
+      img.alt = "";
+      img.onload = () => { ava.textContent = ""; ava.appendChild(img); };
+      img.src = API + "group-photo/" + g.id;
+    }
+    const txt = el("div", "txt");
+    txt.append(el("div", "t1", g.title), el("div", "t2", members(g.members) + (g.link ? "" : " · закрытая")));
+    row.append(ava, txt);
+    if (g.link) {
+      const b = el("button", "btn", "Открыть");
+      b.onclick = () => openLink(g.link);
+      row.appendChild(b);
+    }
+    groups.appendChild(row);
+  }
+  groups.appendChild(el("div", "note", "Свою группу можно скрыть из этого списка: /panel → «Показ в мини-приложении»."));
+  hub.appendChild(groups);
+
+  $("splash").classList.add("hidden");
+  hub.classList.remove("hidden");
+}
+
 (async function start() {
+  if (inTg && !startParam && !gameId) {
+    openHub();
+    return;
+  }
   if (!inTg && !linkToken) {
     $("splashText").textContent = "Открой доску через Telegram — кнопкой «Открыть доску» под партией.";
     return;
@@ -1210,6 +1345,7 @@ $("splashPiece").appendChild(Object.assign(pieceEl("N"), { style: "width:64px;he
     $("splashText").textContent = "Не понял, какую партию открыть.";
     return;
   }
+  document.title = "Шахматы";
   if (await refresh()) loop();
 })();
 </script>
