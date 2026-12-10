@@ -70,6 +70,7 @@ body {
 .captured .adv { font-size: 12px; font-weight: 700; margin-left: 10px; color: var(--text); }
 .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--accent); opacity: 0; transition: opacity .2s; flex: none; }
 .player.turn .dot { opacity: 1; animation: pulse 1.4s infinite; }
+.player.timed .dot { display: none; }
 @keyframes pulse { 0%,100% { box-shadow: 0 0 0 0 rgba(139,123,255,.6); } 50% { box-shadow: 0 0 0 7px rgba(139,123,255,0); } }
 
 .board-wrap { padding: 8px; border-radius: 20px; }
@@ -88,6 +89,20 @@ body {
 .sq.d { background: var(--dark); }
 .sq.last::before { content: ""; position: absolute; inset: 0; background: var(--last); }
 .sq.sel::before { content: ""; position: absolute; inset: 0; background: var(--sel); }
+.sq.pre::before { content: ""; position: absolute; inset: 0; background: rgba(214, 64, 64, .5); }
+.sq.mark::before { content: ""; position: absolute; inset: 0; background: rgba(235, 97, 80, .78); }
+.marks { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 5; overflow: visible; }
+.clock {
+  flex: none; min-width: 74px; padding: 7px 10px; border-radius: 10px; text-align: center;
+  font-weight: 800; font-size: 19px; font-variant-numeric: tabular-nums; letter-spacing: .02em;
+  background: rgba(0, 0, 0, .28); color: var(--muted); border: 1px solid var(--line);
+  transition: background .2s, color .2s;
+}
+.clock.on { background: #f2f3fa; color: #14151f; border-color: transparent; }
+.clock.low { color: #fff; background: #d8344f; }
+.clock.low.on { animation: low 1s infinite; }
+@keyframes low { 50% { background: #a8213a; } }
+.btn.icon.active { background: linear-gradient(135deg, #ffb020, #ff8a00); border-color: transparent; }
 .sq.hover::after { content: ""; position: absolute; inset: 0; box-shadow: inset 0 0 0 3px rgba(255, 255, 255, .85); z-index: 1; }
 .sq.check::after {
   content: ""; position: absolute; inset: 0;
@@ -208,7 +223,7 @@ body {
 
   <div id="game" class="hidden" style="display:flex;flex-direction:column;gap:12px">
     <div class="player glass" id="topPlayer"></div>
-    <div class="board-wrap glass"><div class="board-box"><div class="board" id="board"></div></div></div>
+    <div class="board-wrap glass"><div class="board-box"><div class="board" id="board"></div><svg class="marks" id="marks" viewBox="0 0 8 8"></svg></div></div>
     <div class="player glass" id="bottomPlayer"></div>
 
     <div class="status" id="status"></div>
@@ -230,11 +245,12 @@ body {
       <div class="counter" id="counter"></div>
       <button class="btn icon" id="next" title="Вперёд">▶&#xFE0E;</button>
       <button class="btn icon" id="last" title="В конец">⏭&#xFE0E;</button>
+      <button class="btn icon" id="pen" title="Стрелки">✎&#xFE0E;</button>
       <button class="btn icon" id="flip" title="Перевернуть доску">⇅</button>
     </div>
 
     <div class="moves glass" id="movesBox">
-      <div class="moves-title">Ходы</div>
+      <div class="moves-title" id="movesTitle">Ходы</div>
       <div class="mlist" id="moves"></div>
     </div>
 
@@ -337,7 +353,12 @@ let resultShown = false;
 let pollTimer = null;
 let ownMove = false;
 let drag = null;
+let mark = null;
+let pen = false;
+let deferred = null;
+const marks = { arrows: [], squares: new Set() };
 const avatars = {};
+const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 const inTg = !!(tg && tg.initData);
 let linkToken = params.get("t") || "";
@@ -406,11 +427,62 @@ function positions() { return [S.start_fen].concat(S.history.map(h => h.fen)); }
 function ply() { return view === null ? S.history.length : view; }
 function live() { return view === null || view === S.history.length; }
 function myTurn() { return S.status === "active" && S.you && S.turn === S.you && live(); }
+function canPremove() { return S.status === "active" && S.you && S.turn !== S.you && live(); }
+
+function visualMove(map, uci) {
+  const from = uci.slice(0, 2), to = uci.slice(2, 4);
+  let piece = map[from];
+  if (!piece) return;
+  const castle = castleRook(uci, map);
+  if (castle && map[castle[0]]) { map[castle[1]] = map[castle[0]]; delete map[castle[0]]; }
+  delete map[from];
+  if (uci.length === 5) piece = piece === piece.toUpperCase() ? uci[4].toUpperCase() : uci[4];
+  map[to] = piece;
+}
+
+function displayMap() {
+  const map = parseFen(positions()[ply()]);
+  if (live() && S.status === "active") for (const u of S.premoves || []) visualMove(map, u);
+  return map;
+}
+
+function mine(ch) { return ch && (S.you === "w" ? ch === ch.toUpperCase() : ch === ch.toLowerCase()); }
+
+function premoveTargets(map, from) {
+  const ch = map[from];
+  const t = ch.toLowerCase();
+  const f = FILES.indexOf(from[0]), r = +from[1];
+  const out = [];
+  const add = (df, dr) => {
+    const nf = f + df, nr = r + dr;
+    if (nf >= 0 && nf < 8 && nr >= 1 && nr <= 8) out.push(FILES[nf] + nr);
+  };
+  const ray = dirs => { for (const [df, dr] of dirs) for (let k = 1; k < 8; k++) add(df * k, dr * k); };
+  const dir = S.you === "w" ? 1 : -1;
+  if (t === "p") {
+    add(0, dir); add(-1, dir); add(1, dir);
+    if (r === (S.you === "w" ? 2 : 7)) add(0, 2 * dir);
+  } else if (t === "n") {
+    for (const [a, b] of [[1, 2], [2, 1], [-1, 2], [-2, 1], [1, -2], [2, -1], [-1, -2], [-2, -1]]) add(a, b);
+  } else if (t === "k") {
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (a || b) add(a, b);
+    if (from === (S.you === "w" ? "e1" : "e8")) { add(2, 0); add(-2, 0); }
+  } else {
+    const straight = [[1, 0], [-1, 0], [0, 1], [0, -1]], diag = [[1, 1], [1, -1], [-1, 1], [-1, -1]];
+    ray(t === "r" ? straight : t === "b" ? diag : straight.concat(diag));
+  }
+  const last = S.you === "w" ? "8" : "1";
+  return out.filter(sq => !mine(map[sq])).map(sq => from + sq + (t === "p" && sq[1] === last ? "q" : ""));
+}
 
 function legalFrom() {
   const m = {};
-  if (!myTurn()) return m;
-  for (const u of S.legal) (m[u.slice(0, 2)] = m[u.slice(0, 2)] || []).push(u);
+  if (myTurn() && !(S.premoves || []).length) {
+    for (const u of S.legal) (m[u.slice(0, 2)] = m[u.slice(0, 2)] || []).push(u);
+  } else if (canPremove() || (myTurn() && (S.premoves || []).length)) {
+    const map = displayMap();
+    for (const sq in map) if (mine(map[sq])) m[sq] = premoveTargets(map, sq);
+  }
   return m;
 }
 
@@ -427,7 +499,7 @@ function squares() {
   for (let r = 0; r < 8; r++) for (let f = 0; f < 8; f++) {
     const rank = flipped ? r + 1 : 8 - r;
     const file = flipped ? 7 - f : f;
-    list.push({ name: FILES[file] + rank, row: r, col: f, dark: (file + rank) % 2 === 0 });
+    list.push({ name: FILES[file] + rank, row: r, col: f, dark: (file + rank) % 2 === 1 });
   }
   return list;
 }
@@ -441,7 +513,9 @@ function renderBoard(animate) {
   sizeBoard();
   const p = ply();
   const fens = positions();
-  const map = parseFen(fens[p]);
+  const map = displayMap();
+  const pre = new Set();
+  if (live()) for (const u of S.premoves || []) { pre.add(u.slice(0, 2)); pre.add(u.slice(2, 4)); }
   const lastMove = p > 0 ? S.history[p - 1].uci : null;
   const legal = legalFrom();
   const targets = selected && legal[selected] ? legal[selected].map(u => u.slice(2, 4)) : [];
@@ -453,6 +527,8 @@ function renderBoard(animate) {
     el.className = "sq " + (sq.dark ? "d" : "l");
     el.dataset.sq = sq.name;
     if (lastMove && (sq.name === lastMove.slice(0, 2) || sq.name === lastMove.slice(2, 4))) el.classList.add("last");
+    if (pre.has(sq.name)) el.classList.add("pre");
+    if (marks.squares.has(sq.name)) el.classList.add("mark");
     if (sq.name === selected) el.classList.add("sel");
     if (sq.name === checkSq) el.classList.add("check");
     if (sq.row === 7) { const c = document.createElement("span"); c.className = "coord f"; c.textContent = sq.name[0]; el.appendChild(c); }
@@ -477,7 +553,86 @@ function renderBoard(animate) {
     const castle = castleRook(lastMove, before);
     if (castle) slideMove(castle[0], castle[1]);
   }
+  drawMarks();
 }
+
+function center(name) {
+  const file = FILES.indexOf(name[0]), rank = +name[1];
+  return [(flipped ? 7 - file : file) + .5, (flipped ? rank - 1 : 8 - rank) + .5];
+}
+
+function drawMarks() {
+  const svg = $("marks");
+  let out = "";
+  for (const a of marks.arrows) {
+    const [x1, y1] = center(a.from), [x2, y2] = center(a.to);
+    const dx = x2 - x1, dy = y2 - y1;
+    const pts = [[x1, y1]];
+    if ((Math.abs(dx) === 1 && Math.abs(dy) === 2) || (Math.abs(dx) === 2 && Math.abs(dy) === 1)) {
+      pts.push(Math.abs(dy) > Math.abs(dx) ? [x1, y2] : [x2, y1]);
+    }
+    pts.push([x2, y2]);
+    const [px, py] = pts[pts.length - 2];
+    const len = Math.hypot(x2 - px, y2 - py);
+    const ux = (x2 - px) / len, uy = (y2 - py) / len;
+    const head = .42, wide = .26;
+    const bx = x2 - ux * head, by = y2 - uy * head;
+    const start = pts[0], first = pts[1];
+    const sl = Math.hypot(first[0] - start[0], first[1] - start[1]);
+    pts[0] = [start[0] + (first[0] - start[0]) / sl * .22, start[1] + (first[1] - start[1]) / sl * .22];
+    pts[pts.length - 1] = [bx, by];
+    out += '<polyline points="' + pts.map(p => p.join(",")).join(" ") + '" fill="none" stroke="rgba(255,170,0,.82)" stroke-width=".17" stroke-linejoin="round"/>';
+    out += '<polygon points="' + [[x2, y2], [bx - uy * wide, by + ux * wide], [bx + uy * wide, by - ux * wide]].map(p => p.join(",")).join(" ") + '" fill="rgba(255,170,0,.82)"/>';
+  }
+  svg.innerHTML = out;
+}
+
+function toggleMark(from, to) {
+  if (from === to) {
+    if (marks.squares.has(from)) marks.squares.delete(from); else marks.squares.add(from);
+    const el = cellOf(from);
+    if (el) el.classList.toggle("mark", marks.squares.has(from));
+  } else {
+    const i = marks.arrows.findIndex(a => a.from === from && a.to === to);
+    if (i >= 0) marks.arrows.splice(i, 1); else marks.arrows.push({ from, to });
+  }
+  drawMarks();
+}
+
+function clearMarks() {
+  if (!marks.arrows.length && !marks.squares.size) return;
+  marks.arrows = [];
+  marks.squares.clear();
+  for (const el of $("board").querySelectorAll(".mark")) el.classList.remove("mark");
+  drawMarks();
+}
+
+function clockText(ms) {
+  if (ms <= 0) return "0:00";
+  if (ms < 20000) return (Math.floor(ms / 100) / 10).toFixed(1);
+  const total = Math.ceil(ms / 1000);
+  const h = Math.floor(total / 3600), m = Math.floor(total % 3600 / 60), s = total % 60;
+  return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(s).padStart(2, "0");
+}
+
+function clockLeft(color) {
+  const c = S.clock;
+  let ms = c[color];
+  if (c.running === color && S.status === "active") ms -= Date.now() - S._at;
+  return Math.max(0, ms);
+}
+
+function tickClocks() {
+  if (!S || !S.clock || !S.clock.timed) return;
+  for (const el of document.querySelectorAll(".clock")) {
+    const color = el.dataset.color;
+    const ms = clockLeft(color);
+    el.textContent = clockText(ms);
+    el.classList.toggle("on", S.clock.running === color && S.status === "active");
+    el.classList.toggle("low", ms < Math.min(20000, S.clock.base / 6 || 20000));
+  }
+}
+setInterval(tickClocks, 100);
 
 function cellOf(name) { return $("board").querySelector('[data-sq="' + name + '"]'); }
 
@@ -591,6 +746,13 @@ function renderPlayer(el, color, mat) {
   const dot = document.createElement("div");
   dot.className = "dot";
   el.append(av, box, dot);
+  el.classList.toggle("timed", !!(S.clock && S.clock.timed));
+  if (S.clock && S.clock.timed) {
+    const clock = document.createElement("div");
+    clock.className = "clock";
+    clock.dataset.color = color;
+    el.appendChild(clock);
+  }
 }
 
 function cap(text) { return text ? text.charAt(0).toUpperCase() + text.slice(1) : ""; }
@@ -693,6 +855,8 @@ function render(animate) {
   renderStatus();
   renderMoves();
   renderControls();
+  tickClocks();
+  $("movesTitle").textContent = "Ходы · " + (S.clock ? S.clock.label : "");
   if (S.status === "finished" && !resultShown) {
     resultShown = true;
     const r = resultInfo();
@@ -704,12 +868,27 @@ function render(animate) {
   }
 }
 
+function deliver(next) {
+  if (drag || mark || busy) { deferred = next; return; }
+  apply(next, true);
+}
+
+function flushDeferred() {
+  if (!deferred || drag || mark || busy) return;
+  const next = deferred;
+  deferred = null;
+  apply(next, true);
+}
+
 function apply(next, fromServer) {
+  if (S && next.version < S.version) return;
+  if (deferred && deferred.version <= next.version) deferred = null;
+  next._at = Date.now();
   const before = S ? S.history.length : -1;
   const changed = !S || next.version !== S.version;
   const wasLive = !S || live();
   S = next;
-  if (!changed) return;
+  if (!changed) { tickClocks(); return; }
   if (!wasLive && view !== null && view > S.history.length) view = null;
   if (wasLive) view = null;
   if (!myTurn()) selected = null;
@@ -730,6 +909,10 @@ function tryMove(from, to, animate) {
   const legal = legalFrom();
   const options = (legal[from] || []).filter(u => u.slice(2, 4) === to);
   if (!options.length) return false;
+  if (!myTurn() || (S.premoves || []).length) {
+    addPremove(options[0]);
+    return true;
+  }
   if (options.length > 1 || options[0].length === 5) {
     askPromotion(from + to);
   } else {
@@ -740,16 +923,41 @@ function tryMove(from, to, animate) {
 }
 
 async function clickSquare(name) {
-  if (!S || busy || !myTurn()) return;
+  if (!S || busy || !(myTurn() || canPremove())) return;
   const legal = legalFrom();
   if (selected && legal[selected] && tryMove(selected, name, true)) return;
   if (legal[name]) {
     selected = selected === name ? null : name;
     haptic("light");
   } else {
+    if (!selected) clearPremoves();
     selected = null;
   }
   renderBoard(false);
+}
+
+async function addPremove(uci) {
+  S.premoves = (S.premoves || []).concat([uci]);
+  selected = null;
+  haptic("light");
+  renderBoard(false);
+  try {
+    apply(await api("api/premove", { game: gameId, uci }), false);
+  } catch (e) {
+    toast(e.message);
+    await refresh();
+  }
+}
+
+async function clearPremoves() {
+  if (!S || !(S.premoves || []).length) return;
+  S.premoves = [];
+  renderBoard(false);
+  try {
+    apply(await api("api/premove", { game: gameId, clear: true }), false);
+  } catch (e) {
+    await refresh();
+  }
 }
 
 function askPromotion(base) {
@@ -780,6 +988,7 @@ async function sendMove(uci) {
   } finally {
     busy = false;
     if (S) renderControls();
+    flushDeferred();
   }
 }
 
@@ -794,6 +1003,7 @@ async function sendAction(path, body) {
   } finally {
     busy = false;
     renderControls();
+    flushDeferred();
   }
 }
 
@@ -814,13 +1024,19 @@ async function refresh() {
   return true;
 }
 
-function schedule() {
-  clearTimeout(pollTimer);
-  const delay = S && S.status === "finished" ? 15000 : 1500;
-  pollTimer = setTimeout(async () => {
-    if (!document.hidden && !busy && !drag) await refresh();
-    schedule();
-  }, delay);
+async function loop() {
+  for (;;) {
+    if (!S || S.status === "finished") {
+      await sleep(15000);
+      await refresh();
+      continue;
+    }
+    try {
+      deliver(await api("api/state?game=" + encodeURIComponent(gameId) + "&since=" + S.version));
+    } catch (e) {
+      await sleep(2000);
+    }
+  }
 }
 
 $("first").onclick = () => goTo(0);
@@ -828,6 +1044,12 @@ $("prev").onclick = () => goTo(ply() - 1);
 $("next").onclick = () => goTo(ply() + 1);
 $("last").onclick = () => goTo(S.history.length);
 $("toLive").onclick = () => goTo(S.history.length);
+$("pen").onclick = () => {
+  pen = !pen;
+  $("pen").classList.toggle("active", pen);
+  toast(pen ? "Стрелки: веди пальцем от клетки к клетке, тап — выделить клетку" : "Стрелки выключены");
+  if (!pen) clearMarks();
+};
 $("flip").onclick = () => {
   flipped = !flipped;
   render(false);
@@ -873,6 +1095,7 @@ function endDrag(x, y, cancelled) {
   const d = drag;
   drag = null;
   if (!d) return;
+  setTimeout(flushDeferred, 0);
   if (!d.moved) {
     if (!cancelled) clickSquare(d.from || d.name);
     return;
@@ -894,13 +1117,23 @@ function endDrag(x, y, cancelled) {
   }, 180);
 }
 
+$("board").addEventListener("contextmenu", e => e.preventDefault());
 $("board").addEventListener("pointerdown", e => {
-  if (!S || e.button > 0) return;
+  if (!S) return;
   const name = squareAt(e.clientX, e.clientY);
   if (!name) return;
+  if (e.button === 2 || (pen && e.button === 0)) {
+    if (e.button === 2) clearPremoves();
+    mark = { from: name };
+    try { $("board").setPointerCapture(e.pointerId); } catch (err) {}
+    e.preventDefault();
+    return;
+  }
+  if (e.button > 0) return;
+  clearMarks();
   const legal = legalFrom();
-  const map = parseFen(positions()[ply()]);
-  const canDrag = !busy && myTurn() && legal[name] && !(selected && selected !== name && (legal[selected] || []).some(u => u.slice(2, 4) === name));
+  const map = displayMap();
+  const canDrag = !busy && (myTurn() || canPremove()) && legal[name] && !(selected && selected !== name && (legal[selected] || []).some(u => u.slice(2, 4) === name));
   drag = { name, from: canDrag ? name : null, ch: map[name], x0: e.clientX, y0: e.clientY, moved: false, over: null };
   if (canDrag) {
     try { $("board").setPointerCapture(e.pointerId); } catch (err) {}
@@ -918,8 +1151,21 @@ $("board").addEventListener("pointermove", e => {
   e.preventDefault();
 });
 
-$("board").addEventListener("pointerup", e => endDrag(e.clientX, e.clientY, false));
-$("board").addEventListener("pointercancel", e => endDrag(e.clientX, e.clientY, true));
+$("board").addEventListener("pointerup", e => {
+  if (mark) {
+    const to = squareAt(e.clientX, e.clientY);
+    const from = mark.from;
+    mark = null;
+    if (to) toggleMark(from, to);
+    flushDeferred();
+    return;
+  }
+  endDrag(e.clientX, e.clientY, false);
+});
+$("board").addEventListener("pointercancel", e => {
+  if (mark) { mark = null; flushDeferred(); return; }
+  endDrag(e.clientX, e.clientY, true);
+});
 $("resign").onclick = () => confirmBox("Точно сдаться?", () => sendAction("api/resign"));
 $("drawOffer").onclick = () => confirmBox("Предложить сопернику ничью?", () => sendAction("api/draw", { action: "offer" }));
 $("drawAccept").onclick = () => sendAction("api/draw", { action: "accept" });
@@ -964,7 +1210,7 @@ $("splashPiece").appendChild(Object.assign(pieceEl("N"), { style: "width:64px;he
     $("splashText").textContent = "Не понял, какую партию открыть.";
     return;
   }
-  if (await refresh()) schedule();
+  if (await refresh()) loop();
 })();
 </script>
 </body>
