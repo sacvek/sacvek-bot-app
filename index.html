@@ -337,7 +337,7 @@ const FILES = "abcdefgh";
 
 const params = new URLSearchParams(location.search);
 const startParam = (tg && tg.initDataUnsafe && tg.initDataUnsafe.start_param) || "";
-const redirecting = /^(checkers|ships|ttt|four|uno|mines)(-|_|$)/i.test(startParam);
+const redirecting = /^(checkers|ships|ttt|four|uno|mines|stockfish)(-|_|$)/i.test(startParam);
 if (redirecting) location.replace("games.html" + location.search + location.hash);
 let gameId = params.get("game") || "";
 let API = "";

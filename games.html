@@ -113,6 +113,19 @@ body {
 .piece.b { background: radial-gradient(circle at 35% 30%, #5a5a66, #26262e 60%, #111); box-shadow: 0 3px 0 #000, 0 5px 10px rgba(0,0,0,.5); color: #ffd25a; }
 .piece.movable { outline: 2px solid rgba(110, 230, 140, .8); outline-offset: 2px; }
 
+.chessb { display: grid; grid-template-columns: repeat(8, 1fr); width: min(100%, 470px); aspect-ratio: 1; border-radius: 14px; overflow: hidden; border: 1px solid var(--line); }
+.chessb .sq { cursor: pointer; }
+.chessb .sq.check { background: radial-gradient(circle, rgba(255,70,70,.85), rgba(255,70,70,.15) 70%), #8a6a4a; }
+.chessb .sq.hint.cap::after { width: 86%; height: 86%; background: none; border: 4px solid rgba(110, 230, 140, .75); box-sizing: border-box; }
+.pc { width: 88%; height: 88%; z-index: 1; filter: drop-shadow(0 2px 2px rgba(0,0,0,.35)); }
+.pc svg { width: 100%; height: 100%; display: block; overflow: visible; }
+.pc.w { --pf: #f4ead3; }
+.pc.b { --pf: #3a2d22; }
+.sq.sel .pc { transform: scale(1.08); }
+.moves { font-size: 13px; color: var(--muted); line-height: 1.6; padding: 10px 12px; max-height: 120px; overflow: auto; width: min(100%, 470px); box-sizing: border-box; }
+.moves b { color: var(--text); font-weight: 700; }
+.promo { display: flex; gap: 8px; justify-content: center; margin: 12px 0; }
+.promo button { width: 58px; height: 58px; border-radius: 14px; border: 1px solid var(--line); background: #e8dcc4; padding: 6px; }
 .sea { display: grid; gap: 2px; padding: 8px; border-radius: 14px; background: rgba(30, 80, 140, .35); border: 1px solid var(--line); width: min(100%, 420px); }
 .sea.small { width: min(70%, 300px); }
 .sea .c { aspect-ratio: 1; background: rgba(120, 180, 255, .12); border-radius: 3px; position: relative; display: flex; align-items: center; justify-content: center; font-size: 11px; }
@@ -203,7 +216,7 @@ const tg = window.Telegram && window.Telegram.WebApp;
 const $ = id => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const KINDS = ["checkers", "ships", "ttt", "four", "uno", "mines"];
+const KINDS = ["checkers", "ships", "ttt", "four", "uno", "mines", "stockfish"];
 const SERVER_INFO = [
   "https://api.github.com/repos/sacvek/sacvek-bot-app/contents/server.json?ref=server",
   "https://raw.githubusercontent.com/sacvek/sacvek-bot-app/server/server.json",
@@ -359,6 +372,7 @@ function renderPlayers() {
     let sub = "";
     if (S.kind === "uno" && S.view) sub = S.view.out[i] ? "вышел" : S.view.counts[i] + " карт" + (S.view.uno[i] ? " · УНО!" : "");
     if (S.kind === "checkers" && S.view) sub = (i === 0 ? "белые" : "чёрные") + " · " + S.view.count[i] + " шашек";
+    if (S.kind === "stockfish" && S.view) sub = S.view.color === "w" ? "белые" : "чёрные";
     if (S.kind === "ships" && S.view) sub = S.view.phase === "place" ? (S.view.ready[i] ? "готов" : "расставляет") : "кораблей: " + S.view.boards[i].left.length;
     if (sub) who.appendChild(el("div", "sub", sub));
     chip.appendChild(who);
@@ -366,6 +380,15 @@ function renderPlayers() {
     if (S.timeout && waiting.includes(i)) { const t = el("div", "timer"); t.dataset.timer = "1"; chip.appendChild(t); }
     box.appendChild(chip);
   });
+  if (S.kind === "stockfish" && S.view) {
+    const v = S.view; const chip = el("div", "chip glass");
+    if (S.status === "active" && v.turn === 1) chip.classList.add("turn");
+    const av = el("div", "avatar", "🤖"); chip.appendChild(av);
+    const who = el("div", "who");
+    who.appendChild(el("div", "name", v.engine + " · ур. " + v.level));
+    who.appendChild(el("div", "sub", (v.color === "w" ? "чёрные" : "белые") + " · " + v.level_name));
+    chip.appendChild(who); box.appendChild(chip);
+  }
 }
 function tick() {
   document.querySelectorAll("[data-timer]").forEach(t => {
@@ -387,6 +410,7 @@ function renderStatus() {
     const r = S.result || {};
     let text;
     if (S.kind === "mines") text = r.winners && r.winners.length ? "🎉 Поле разминировано за " + fmt(r.score) : "💥 " + r.reason;
+    else if (S.kind === "stockfish" && !r.draw) text = r.winners && r.winners.length ? "🏆 Ты обыграл бота — " + r.reason + "!" : r.bot ? "🤖 Бот поставил мат" : "🏳 Ты сдался";
     else if (r.draw) text = "🤝 Ничья — " + r.reason;
     else text = "🏆 Победа: " + (r.winners || []).map(nameOf).join(", ") + " — " + r.reason;
     st.textContent = text; return;
@@ -399,6 +423,8 @@ function renderStatus() {
     return;
   }
   const t = turnOf();
+  if (S.kind === "stockfish" && t !== S.you) { st.textContent = "🤖 Бот думает…"; return; }
+  if (S.kind === "stockfish" && ui.thinking) { st.textContent = "🤖 Бот думает…"; return; }
   if (S.you !== null && t === S.you) {
     st.classList.add("mine");
     st.textContent = S.kind === "ships" ? "Твой выстрел! Попал — стреляешь ещё" : S.kind === "uno" ? (v.drew ? "Сыграй взятую карту или пропусти ход" : "Твой ход — выбери карту или возьми из колоды") : "Твой ход";
@@ -464,11 +490,91 @@ function showResult() {
 function renderBoard() {
   const box = $("board"); box.innerHTML = "";
   if (!S.view) return;
-  ({ ttt: drawTtt, four: drawFour, checkers: drawCheckers, ships: drawShips, uno: drawUno, mines: drawMines })[S.kind](box);
+  ({ ttt: drawTtt, four: drawFour, checkers: drawCheckers, ships: drawShips, uno: drawUno, mines: drawMines, stockfish: drawStockfish })[S.kind](box);
 }
 
 function svgX() { return '<svg viewBox="0 0 40 40"><path d="M8 8L32 32M32 8L8 32" stroke="#ff7a8a" stroke-width="6" stroke-linecap="round"/></svg>'; }
 function svgO() { return '<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="12" fill="none" stroke="#6fd3ff" stroke-width="6"/></svg>'; }
+const OUTLINE = "#2a1f16";
+const BASE = '<path d="M13 32.5h19l2 4.3H11z"/><rect x="9.5" y="36.5" width="26" height="4.5" rx="1.8"/>';
+const SHAPES = {
+  p: '<circle cx="22.5" cy="12.5" r="5.3"/><path d="M17 32.5c.5-5.6 2.4-11 5.5-11s5 5.4 5.5 11z"/><ellipse cx="22.5" cy="20" rx="6.4" ry="2"/>',
+  r: '<path d="M16 17.5h13l1 15H15z"/><path d="M12.5 7.5h4.3v3.4h3.2V7.5h5v3.4h3.2V7.5h4.3v8.3h-20z"/><path d="M14 15.8h17l-1.3 2.4H15.3z"/><path d="M15.6 23.5h13.8" fill="none"/>',
+  b: '<path d="M17.4 32.5c.7-2.8 2.4-4.6 5.1-4.6s4.4 1.8 5.1 4.6z"/><ellipse cx="22.5" cy="27" rx="6.6" ry="2"/><path d="M22.5 8.6c4.9 3.7 7.3 7.7 7.3 11.3 0 3.4-2.7 5.7-7.3 5.7s-7.3-2.3-7.3-5.7c0-3.6 2.4-7.6 7.3-11.3z"/><circle cx="22.5" cy="6.4" r="2.4"/><path d="M25.2 13.4l-4 5" fill="none"/>',
+  n: '<path d="M15 32.5c0-5.2 2.4-8.6 6.2-10.4-2.6.3-5.4 1-7.4 2.2-1.7.9-3.5-.3-3.6-2.1-.1-1.8 1-3.3 2.4-4.5 2.5-2.1 4.8-4.6 6.2-7.8l-.6-3.8 2.9 2.1 2.7-2.4.5 3.7c4.8 1.4 8 6.4 8 12.8 0 4.4-1.3 7.7-2.2 10.2z"/><path d="M26.6 10.2c2.6 2.4 4.1 5.7 4.4 9.6" fill="none"/><circle cx="19.4" cy="12.6" r="1.2" fill="' + OUTLINE + '" stroke="none"/><circle cx="12.4" cy="20.8" r=".8" fill="' + OUTLINE + '" stroke="none"/>',
+  q: '<path d="M11 15.5l4 11.5 1.8-14.2 3.7 12.2 2-13.5 2 13.5 3.7-12.2L30 27l4-11.5-2.5 14.5h-18z"/><path d="M13.5 30h18l.9 2.5H12.6z"/><circle cx="10.6" cy="13.6" r="2.3"/><circle cx="16.6" cy="10.6" r="2.3"/><circle cx="22.5" cy="9.2" r="2.3"/><circle cx="28.4" cy="10.6" r="2.3"/><circle cx="34.4" cy="13.6" r="2.3"/>',
+  k: '<path d="M22.5 13.6c-1.6 0-2.7 1.3-2.7 3 0 1 .4 2 1 2.8-1.7-1.4-3.7-2.4-5.9-2.4-2.9 0-4.7 2-4.7 4.7 0 4.1 3.5 6.6 5.1 10.8h14.4c1.6-4.2 5.1-6.7 5.1-10.8 0-2.7-1.8-4.7-4.7-4.7-2.2 0-4.2 1-5.9 2.4.6-.8 1-1.8 1-2.8 0-1.7-1.1-3-2.7-3z"/><path d="M21.2 3.6h2.6v3.1h3.1v2.6h-3.1v3.6h-2.6V9.3h-3.1V6.7h3.1z"/><path d="M16 28.3h13" fill="none"/>',
+};
+
+function svgPiece(t) {
+  return '<svg viewBox="0 0 45 45"><g fill="var(--pf)" stroke="' + OUTLINE + '" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round">' + BASE + SHAPES[t] + "</g></svg>";
+}
+function svgPiece(t) {
+  return '<svg viewBox="0 0 45 45"><g fill="var(--pf)" stroke="' + OUTLINE + '" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round">' + BASE + SHAPES[t] + "</g></svg>";
+}
+function fenBoard(fen) {
+  const map = {}; const rows = fen.split(" ")[0].split("/");
+  rows.forEach((row, r) => { let c = 0; for (const ch of row) { if (/\d/.test(ch)) c += +ch; else { map["abcdefgh"[c] + (8 - r)] = ch; c++; } } });
+  return map;
+}
+function pieceNode(ch) {
+  const p = el("div", "pc " + (ch === ch.toUpperCase() ? "w" : "b")); p.innerHTML = svgPiece(ch.toLowerCase()); return p;
+}
+function drawStockfish(box) {
+  const v = S.view; const map = fenBoard(v.fen); const flip = v.color === "b";
+  const wrap = el("div", "boardwrap"); const board = el("div", "chessb");
+  const legal = v.legal || []; const from = ui.sel;
+  const targets = new Set(from ? legal.filter(m => m.slice(0, 2) === from).map(m => m.slice(2, 4)) : []);
+  const movable = new Set(legal.map(m => m.slice(0, 2)));
+  for (let k = 0; k < 64; k++) {
+    const idx = flip ? 63 - k : k; const r = Math.floor(idx / 8), c = idx % 8;
+    const name = "abcdefgh"[c] + (8 - r);
+    const sq = el("div", "sq " + ((r + c) % 2 ? "dark" : "light"));
+    if (v.last && (v.last.slice(0, 2) === name || v.last.slice(2, 4) === name)) sq.classList.add("lastmv");
+    if (from === name) sq.classList.add("sel");
+    if (v.check === name) sq.classList.add("check");
+    if (targets.has(name)) { sq.classList.add("hint"); if (map[name]) sq.classList.add("cap"); }
+    if (map[name]) sq.appendChild(pieceNode(map[name]));
+    sq.onclick = () => clickChess(name, legal, movable, map);
+    board.appendChild(sq);
+  }
+  wrap.appendChild(board); box.appendChild(wrap);
+  if (v.sans && v.sans.length) {
+    const list = el("div", "moves glass");
+    let html = "";
+    v.sans.forEach((san, i) => { if (i % 2 === 0) html += "<b>" + (i / 2 + 1) + ".</b> "; html += san.replace(/[<>&]/g, "") + " "; });
+    list.innerHTML = html; box.appendChild(list); list.scrollTop = list.scrollHeight;
+  }
+}
+function clickChess(name, legal, movable, map) {
+  if (!myTurn()) { if (S.status === "active") toast(ui.thinking ? "Бот думает…" : "Сейчас ход бота"); return; }
+  if (ui.sel && ui.sel !== name) {
+    const options = legal.filter(m => m.slice(0, 4) === ui.sel + name);
+    if (options.length === 1) { ui.sel = null; moveChess(options[0]); return; }
+    if (options.length > 1) { askPromo(options); return; }
+  }
+  if (movable.has(name)) { ui.sel = ui.sel === name ? null : name; haptic(); renderBoard(); return; }
+  if (ui.sel) { ui.sel = null; renderBoard(); }
+}
+function askPromo(options) {
+  const modal = $("modal"); modal.innerHTML = "";
+  modal.appendChild(el("div", "h", "Во что превратить пешку?"));
+  const row = el("div", "promo"); const white = S.view.color === "w";
+  ["q", "r", "b", "n"].forEach(p => {
+    const move = options.find(m => m[4] === p); if (!move) return;
+    const b = el("button"); b.appendChild(pieceNode(white ? p.toUpperCase() : p));
+    b.onclick = () => { $("overlay").hidden = true; ui.sel = null; moveChess(move); };
+    row.appendChild(b);
+  });
+  modal.appendChild(row);
+  const cancel = el("button", "btn", "Отмена"); cancel.onclick = () => { $("overlay").hidden = true; }; modal.appendChild(cancel);
+  $("overlay").hidden = false;
+}
+async function moveChess(uci) {
+  ui.thinking = true; renderStatus();
+  try { await send({ uci }); } finally { ui.thinking = false; if (S) renderStatus(); }
+}
+
 function drawTtt(box) {
   const v = S.view; const wrap = el("div", "boardwrap");
   const grid = el("div", "grid glass");
