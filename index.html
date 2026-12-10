@@ -1281,7 +1281,11 @@ async function openHub() {
 
   const hero = el("div", "hero glass");
   const logo = el("div", "logo", "S");
-  photo(logo, "avatar/bot");
+  const botImg = new Image();
+  botImg.alt = "";
+  botImg.onload = () => { logo.textContent = ""; logo.appendChild(botImg); };
+  botImg.onerror = () => photo(logo, "avatar/bot");
+  botImg.src = "bot.jpg";
   hero.append(logo, el("h1", "", "sacvek бот"),
     el("p", "", "Помогаю следить за чатами: ночной режим, ранги, настройки для каждого чата — и игры прямо в чате."));
   const add = el("button", "btn primary", "➕ Добавить бота в группу");
