@@ -1,0 +1,743 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Игры · sacvek бот</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #0d0e1a;
+  --glass: rgba(255, 255, 255, 0.06);
+  --glass-strong: rgba(255, 255, 255, 0.1);
+  --line: rgba(255, 255, 255, 0.12);
+  --text: #f2f3fa;
+  --muted: rgba(242, 243, 250, 0.55);
+  --accent: #8b7bff;
+  --accent-2: #4fd1c5;
+  --danger: #ff6b81;
+  --gold: #ffd25a;
+  --radius: 18px;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; min-height: 100%; }
+body {
+  font-family: Manrope, system-ui, -apple-system, "Segoe UI", sans-serif;
+  background: var(--bg); color: var(--text);
+  overflow-x: hidden; user-select: none; -webkit-user-select: none;
+}
+.blob { position: fixed; border-radius: 50%; filter: blur(70px); opacity: .5; z-index: 0; pointer-events: none; }
+.b1 { width: 320px; height: 320px; background: #5b4bff; top: -90px; left: -90px; }
+.b2 { width: 280px; height: 280px; background: #13b5a6; bottom: -80px; right: -70px; opacity: .38; }
+.b3 { width: 200px; height: 200px; background: #ff5fa2; top: 45%; left: 60%; opacity: .2; }
+.app {
+  position: relative; z-index: 1; max-width: 520px; margin: 0 auto;
+  padding: 14px 14px calc(18px + env(safe-area-inset-bottom));
+  display: flex; flex-direction: column; gap: 12px;
+}
+.glass {
+  background: var(--glass); border: 1px solid var(--line); border-radius: var(--radius);
+  backdrop-filter: blur(18px) saturate(140%); -webkit-backdrop-filter: blur(18px) saturate(140%);
+}
+[hidden] { display: none !important; }
+
+#splash { min-height: 70vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; text-align: center; padding: 20px; }
+.spinner { width: 42px; height: 42px; border-radius: 50%; border: 3px solid var(--line); border-top-color: var(--accent); animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+#splashText { color: var(--muted); font-weight: 600; max-width: 320px; line-height: 1.4; }
+
+.head { display: flex; align-items: center; gap: 12px; padding: 12px 14px; }
+.head .emoji { font-size: 26px; }
+.head .title { font-weight: 800; font-size: 18px; }
+.head .label { color: var(--muted); font-size: 13px; font-weight: 600; }
+.head .spacer { flex: 1; }
+.pill { padding: 6px 10px; border-radius: 999px; background: var(--glass-strong); font-size: 12px; font-weight: 700; color: var(--muted); }
+
+.players { display: flex; gap: 8px; flex-wrap: wrap; }
+.chip { flex: 1 1 140px; display: flex; align-items: center; gap: 10px; padding: 8px 10px; min-width: 0; transition: box-shadow .25s, border-color .25s, opacity .25s; }
+.chip.turn { border-color: rgba(139, 123, 255, .75); box-shadow: 0 0 0 1px rgba(139, 123, 255, .35), 0 8px 26px rgba(139, 123, 255, .25); }
+.chip.out { opacity: .45; }
+.chip .avatar { width: 34px; height: 34px; border-radius: 11px; flex: none; overflow: hidden; display: flex; align-items: center; justify-content: center; font-weight: 800; background: linear-gradient(145deg, #6a5cff, #3b2fb0); position: relative; }
+.chip .avatar img { width: 100%; height: 100%; object-fit: cover; }
+.chip .who { min-width: 0; flex: 1; }
+.chip .name { font-weight: 700; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chip .sub { font-size: 12px; color: var(--muted); font-weight: 600; }
+.chip .mark { font-size: 18px; }
+.chip .timer { font-variant-numeric: tabular-nums; font-weight: 800; font-size: 13px; color: var(--muted); }
+.chip .timer.low { color: var(--danger); }
+
+.status { padding: 10px 14px; font-weight: 700; text-align: center; font-size: 15px; }
+.status.mine { color: #fff; background: linear-gradient(135deg, rgba(139,123,255,.35), rgba(79,209,197,.25)); }
+
+.boardwrap { display: flex; justify-content: center; }
+.btn {
+  border: 1px solid var(--line); background: var(--glass-strong); color: var(--text);
+  font: inherit; font-weight: 700; font-size: 14px; padding: 11px 14px; border-radius: 14px; cursor: pointer;
+}
+.btn.primary { background: linear-gradient(135deg, #8b7bff, #6a5cff); border-color: transparent; }
+.btn.danger { color: var(--danger); }
+.btn:disabled { opacity: .45; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+.row .btn { flex: 1 1 120px; }
+
+.grid { display: grid; gap: 6px; padding: 10px; }
+.cell {
+  aspect-ratio: 1; border-radius: 12px; background: rgba(255,255,255,.07); border: 1px solid var(--line);
+  display: flex; align-items: center; justify-content: center; cursor: pointer; transition: background .15s, transform .1s;
+}
+.cell:active { transform: scale(.96); }
+.cell.last { box-shadow: inset 0 0 0 2px rgba(255,210,90,.6); }
+.cell.win { background: rgba(79,209,197,.28); }
+.cell svg { width: 70%; height: 70%; }
+
+.four { gap: 6px; background: linear-gradient(160deg, #2d3a8c, #1d2560); border-radius: 18px; padding: 10px; }
+.four .cell { border-radius: 50%; background: #0d1233; border: none; box-shadow: inset 0 3px 6px rgba(0,0,0,.5); }
+.disc { width: 84%; height: 84%; border-radius: 50%; animation: drop .35s ease-out; }
+.disc.p0 { background: radial-gradient(circle at 35% 30%, #ff8a8a, #e23b3b 60%, #a51f1f); }
+.disc.p1 { background: radial-gradient(circle at 35% 30%, #fff2a0, #ffcf2e 60%, #c99600); }
+@keyframes drop { from { transform: translateY(-120%); opacity: .3; } to { transform: none; opacity: 1; } }
+.four .cell.win .disc { box-shadow: 0 0 0 3px #fff, 0 0 18px #fff; }
+
+.checkers { display: grid; grid-template-columns: repeat(8, 1fr); width: min(100%, 470px); aspect-ratio: 1; border-radius: 14px; overflow: hidden; border: 1px solid var(--line); }
+.sq { position: relative; display: flex; align-items: center; justify-content: center; }
+.sq.light { background: #e8dcc4; }
+.sq.dark { background: #8a6a4a; cursor: pointer; }
+.sq.lastmv { background: #a88a4e; }
+.sq.sel { background: #5f8f5a; }
+.sq.hint::after { content: ""; position: absolute; width: 30%; height: 30%; border-radius: 50%; background: rgba(110, 230, 140, .75); }
+.sq.taken::before { content: "✕"; position: absolute; color: rgba(255, 80, 80, .8); font-weight: 900; font-size: 22px; }
+.piece { width: 78%; height: 78%; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 18px; z-index: 1; }
+.piece.w { background: radial-gradient(circle at 35% 30%, #fff, #e4e4ea 55%, #b6b6c4); box-shadow: 0 3px 0 #8d8d9c, 0 5px 10px rgba(0,0,0,.4); color: #8a6a00; }
+.piece.b { background: radial-gradient(circle at 35% 30%, #5a5a66, #26262e 60%, #111); box-shadow: 0 3px 0 #000, 0 5px 10px rgba(0,0,0,.5); color: #ffd25a; }
+.piece.movable { outline: 2px solid rgba(110, 230, 140, .8); outline-offset: 2px; }
+
+.sea { display: grid; gap: 2px; padding: 8px; border-radius: 14px; background: rgba(30, 80, 140, .35); border: 1px solid var(--line); width: min(100%, 420px); }
+.sea.small { width: min(70%, 300px); }
+.sea .c { aspect-ratio: 1; background: rgba(120, 180, 255, .12); border-radius: 3px; position: relative; display: flex; align-items: center; justify-content: center; font-size: 11px; }
+.sea.target .c { cursor: pointer; }
+.sea .c.ship { background: #8b97b8; }
+.sea .c.ship.sel { background: #b5a6ff; }
+.sea .c.bad { background: #c0495c !important; }
+.sea .c.hit { background: #ff6b5b; }
+.sea .c.hit::after { content: "✕"; color: #fff; font-weight: 900; }
+.sea .c.sunk { background: #5d1e2a; }
+.sea .c.sunk::after { content: "✕"; color: #ff9aa8; font-weight: 900; }
+.sea .c.miss::after { content: ""; width: 26%; height: 26%; border-radius: 50%; background: rgba(255,255,255,.55); }
+.sea .c.lastshot { box-shadow: inset 0 0 0 2px var(--gold); }
+.seatitle { font-weight: 800; font-size: 13px; color: var(--muted); text-align: center; margin: 2px 0 6px; }
+.fleetleft { font-size: 12px; color: var(--muted); text-align: center; margin-top: 6px; }
+
+.table { display: flex; align-items: center; justify-content: center; gap: 18px; padding: 16px; }
+.ucard {
+  width: 64px; height: 94px; border-radius: 12px; position: relative; flex: none;
+  display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 24px; color: #fff;
+  border: 3px solid #fff; box-shadow: 0 6px 16px rgba(0,0,0,.35); text-shadow: 0 2px 4px rgba(0,0,0,.35);
+}
+.ucard::before { content: ""; position: absolute; inset: 9px 7px; border-radius: 50%; background: rgba(255,255,255,.18); transform: rotate(-25deg); }
+.ucard span { position: relative; }
+.ucard .corner { position: absolute; top: 4px; left: 6px; font-size: 12px; }
+.ucard.r { background: #e5383b; } .ucard.y { background: #f4b400; } .ucard.g { background: #2fa84f; } .ucard.b { background: #2a6fdb; }
+.ucard.w { background: conic-gradient(#e5383b 0 25%, #f4b400 0 50%, #2fa84f 0 75%, #2a6fdb 0); }
+.ucard.back { background: linear-gradient(135deg, #222, #444); }
+.ucard.back span { color: #ffd25a; font-size: 16px; }
+.ucard.big { width: 84px; height: 122px; font-size: 32px; }
+.deck { cursor: pointer; }
+.deck.can { box-shadow: 0 0 0 3px var(--accent-2), 0 6px 18px rgba(79,209,197,.5); }
+.colordot { width: 22px; height: 22px; border-radius: 50%; border: 2px solid #fff; }
+.colordot.r { background: #e5383b; } .colordot.y { background: #f4b400; } .colordot.g { background: #2fa84f; } .colordot.b { background: #2a6fdb; }
+.tableinfo { display: flex; flex-direction: column; gap: 8px; align-items: center; font-size: 12px; color: var(--muted); font-weight: 700; }
+.hand { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; padding: 12px 8px; }
+.hand .ucard { width: 54px; height: 80px; font-size: 20px; cursor: pointer; transition: transform .15s, opacity .15s; }
+.hand .ucard.dim { opacity: .4; }
+.hand .ucard.play { transform: translateY(-6px); box-shadow: 0 0 0 3px var(--accent-2), 0 10px 20px rgba(0,0,0,.4); }
+.log { padding: 10px 14px; font-size: 13px; color: var(--muted); line-height: 1.5; max-height: 140px; overflow: auto; }
+.log b { color: var(--text); }
+
+.mines { display: grid; gap: 2px; padding: 8px; border-radius: 14px; background: rgba(255,255,255,.05); border: 1px solid var(--line); touch-action: manipulation; }
+.mines .m { aspect-ratio: 1; border-radius: 4px; background: linear-gradient(145deg, #4a4f7a, #33365a); display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: min(4vw, 17px); cursor: pointer; }
+.mines .m.open { background: rgba(255,255,255,.08); cursor: default; }
+.mines .m.boom { background: #e5383b; }
+.mines .m.flag::after { content: "🚩"; font-size: 70%; }
+.mines .m.mine::after { content: "💣"; font-size: 70%; }
+.mines .m.wrong { background: #6b2a36; }
+.n1 { color: #6fb7ff; } .n2 { color: #6fe08a; } .n3 { color: #ff7a7a; } .n4 { color: #b18cff; }
+.n5 { color: #ffb36b; } .n6 { color: #5ee0d6; } .n7 { color: #fff; } .n8 { color: #aaa; }
+.minebar { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.toggle.on { background: linear-gradient(135deg, #ff8a5b, #e5383b); border-color: transparent; }
+
+.overlay { position: fixed; inset: 0; z-index: 20; background: rgba(5,6,14,.65); display: flex; align-items: center; justify-content: center; padding: 20px; }
+.modal { width: min(380px, 100%); padding: 22px; text-align: center; display: flex; flex-direction: column; gap: 12px; background: rgba(25,26,45,.92); }
+.modal .big { font-size: 42px; }
+.modal .h { font-size: 20px; font-weight: 800; }
+.modal .p { color: var(--muted); font-weight: 600; line-height: 1.4; }
+.colors { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+.colors .btn { height: 54px; border: none; color: #fff; }
+
+#toast { position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); transform: translate(-50%, 20px); opacity: 0; transition: .25s; background: rgba(20,21,36,.95); border: 1px solid var(--line); padding: 10px 16px; border-radius: 14px; font-weight: 700; font-size: 14px; z-index: 30; pointer-events: none; max-width: 90vw; text-align: center; }
+#toast.show { opacity: 1; transform: translate(-50%, 0); }
+</style>
+</head>
+<body>
+<div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div>
+<div class="app">
+  <div id="splash"><div class="spinner"></div><div id="splashText">Загружаю игру…</div></div>
+  <div id="game" hidden>
+    <div class="head glass">
+      <div class="emoji" id="emoji"></div>
+      <div><div class="title" id="title"></div><div class="label" id="label"></div></div>
+      <div class="spacer"></div>
+      <div class="pill" id="pill"></div>
+    </div>
+    <div class="players" id="players"></div>
+    <div class="status glass" id="status"></div>
+    <div id="board"></div>
+    <div class="row" id="actions"></div>
+  </div>
+</div>
+<div class="overlay" id="overlay" hidden><div class="modal glass" id="modal"></div></div>
+<div id="toast"></div>
+<script>
+const tg = window.Telegram && window.Telegram.WebApp;
+const $ = id => document.getElementById(id);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const KINDS = ["checkers", "ships", "ttt", "four", "uno", "mines"];
+const SERVER_INFO = [
+  "https://api.github.com/repos/sacvek/sacvek-bot-app/contents/server.json?ref=server",
+  "https://raw.githubusercontent.com/sacvek/sacvek-bot-app/server/server.json",
+];
+const inTg = !!(tg && tg.initData);
+const startParam = (tg && tg.initDataUnsafe && tg.initDataUnsafe.start_param) || new URLSearchParams(location.search).get("tgWebAppStartParam") || "";
+let API = "", needServer = true, kind = "", gameId = "";
+let S = null, offset = 0, busy = false, resultShown = false;
+const ui = { sel: null, prefix: [], fleet: null, shipSel: null, flags: new Set(), flagMode: false, colorFor: null };
+const avatars = {};
+
+const m = startParam.match(/^([a-z]+)(?:-([0-9a-f]{4,32}))?(?:_(.+))?$/i);
+if (m && KINDS.includes(m[1])) {
+  kind = m[1]; gameId = m[2] || "";
+  if (m[3]) {
+    const host = m[3].replace(/_/g, ".");
+    if (/^[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(host)) { API = "https://" + host + "/"; needServer = false; }
+  }
+}
+
+if (inTg) {
+  try {
+    tg.ready(); tg.expand();
+    tg.setHeaderColor("#0d0e1a"); tg.setBackgroundColor("#0d0e1a");
+    if (tg.disableVerticalSwipes) tg.disableVerticalSwipes();
+  } catch (e) {}
+}
+
+function haptic(kind) {
+  if (!inTg || !tg.HapticFeedback) return;
+  if (kind === "error" || kind === "success" || kind === "warning") tg.HapticFeedback.notificationOccurred(kind);
+  else tg.HapticFeedback.impactOccurred(kind || "light");
+}
+function toast(text) {
+  const t = $("toast"); t.textContent = text; t.classList.add("show");
+  clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("show"), 2200);
+}
+function confirmBox(text, cb) {
+  if (inTg && tg.showConfirm) tg.showConfirm(text, ok => ok && cb());
+  else if (confirm(text)) cb();
+}
+
+async function findServer() {
+  for (const url of SERVER_INFO) {
+    try {
+      const res = await fetch(url, { headers: { Accept: "application/vnd.github.raw+json" }, cache: "no-store" });
+      if (!res.ok) continue;
+      const info = await res.json();
+      if (info && typeof info.api === "string" && /^https:\/\/[a-z0-9.-]+(\/|$)/i.test(info.api)) return info.api.replace(/\/?$/, "/");
+    } catch (e) {}
+  }
+  return null;
+}
+async function api(path, body) {
+  let res;
+  try {
+    res = await fetch(API + path, {
+      method: body ? "POST" : "GET",
+      headers: { "Authorization": "tma " + tg.initData, "Content-Type": "application/json" },
+      body: body ? JSON.stringify(body) : undefined, cache: "no-store",
+    });
+  } catch (e) { const err = new Error("Нет связи с ботом"); err.offline = true; throw err; }
+  let data = null;
+  try { data = await res.json(); } catch (e) {}
+  if (!res.ok) throw new Error((data && data.error) || "Сервер не отвечает");
+  return data;
+}
+async function connect(call) {
+  for (let i = 0; ; i++) {
+    try { return await call(); }
+    catch (e) {
+      if (!e.offline || i >= 40) throw e.offline ? new Error("Не могу достучаться до бота. Попробуй через пару минут.") : e;
+      $("splashText").textContent = "Подключаюсь к боту…";
+      await sleep(3000);
+      if (i % 5 === 4 && needServer) API = (await findServer()) || API;
+    }
+  }
+}
+
+function now() { return Date.now() / 1000 + offset; }
+function you() { return S ? S.you : null; }
+function myTurn() { return S && S.status === "active" && S.you !== null && turnOf() === S.you; }
+function turnOf() {
+  const v = S.view;
+  if (!v || S.status !== "active") return null;
+  if (S.kind === "ships") return v.phase === "play" ? v.turn : null;
+  if (S.kind === "mines") return 0;
+  return v.turn;
+}
+function waitingList() {
+  if (!S || S.status !== "active") return [];
+  if (S.kind === "ships" && S.view.phase === "place") return [0, 1].filter(i => !S.view.ready[i]);
+  const t = turnOf();
+  return t === null || S.kind === "mines" ? [] : [t];
+}
+function fmt(sec) { sec = Math.max(0, Math.floor(sec)); return Math.floor(sec / 60) + ":" + String(sec % 60).padStart(2, "0"); }
+function nameOf(i) { return S.players[i] ? S.players[i].name : "?"; }
+function fillNames(text) {
+  const box = el("span");
+  text.split(/(\{\d+\})/).forEach(part => {
+    const mm = part.match(/^\{(\d+)\}$/);
+    if (mm) box.appendChild(el("b", "", nameOf(+mm[1]))); else box.appendChild(document.createTextNode(part));
+  });
+  return box;
+}
+
+function apply(data) {
+  if (!data || (S && data.version < S.version && data.id === S.id)) return;
+  const prevStatus = S && S.status;
+  offset = data.now - Date.now() / 1000;
+  const fresh = !S || S.version !== data.version;
+  S = data;
+  if (fresh) { ui.sel = null; ui.prefix = []; }
+  if (S.kind === "ships" && S.view && S.view.phase === "place" && S.you !== null && (!ui.fleet || S.view.ready[S.you])) {
+    ui.fleet = S.view.boards[S.you].ships.map(cells => toSpec(cells));
+  }
+  render();
+  if (S.status === "finished" && !resultShown && (prevStatus === "active" || prevStatus === null || prevStatus === undefined)) {
+    resultShown = true; showResult();
+  }
+}
+
+function render() {
+  $("splash").hidden = true; $("game").hidden = false;
+  $("emoji").textContent = S.emoji; $("title").textContent = S.title; $("label").textContent = S.label || "";
+  document.title = S.title;
+  $("pill").textContent = S.status === "active" ? (S.you === null ? "Зритель" : "Идёт игра") : "Игра окончена";
+  renderPlayers(); renderStatus(); renderBoard(); renderActions(); tick();
+}
+
+function avatarFor(p, i) {
+  const av = el("div", "avatar");
+  av.textContent = (p.name || "?").trim().charAt(0).toUpperCase();
+  if (p.id && avatars[p.id] !== false) {
+    const img = new Image();
+    img.onload = () => { avatars[p.id] = true; av.textContent = ""; av.appendChild(img); };
+    img.onerror = () => { avatars[p.id] = false; };
+    img.src = API + "avatar/" + p.id;
+  }
+  return av;
+}
+const MARKS = { checkers: ["⚪", "⚫"], ttt: ["❌", "⭕"], four: ["🔴", "🟡"] };
+function renderPlayers() {
+  const box = $("players"); box.innerHTML = "";
+  const turn = turnOf(); const waiting = waitingList();
+  S.players.forEach((p, i) => {
+    const chip = el("div", "chip glass");
+    if (waiting.includes(i) || (S.kind === "uno" && turn === i)) chip.classList.add("turn");
+    if (S.kind === "uno" && S.view && S.view.out[i]) chip.classList.add("out");
+    chip.appendChild(avatarFor(p, i));
+    const who = el("div", "who");
+    who.appendChild(el("div", "name", p.name + (i === S.you ? " (ты)" : "")));
+    let sub = "";
+    if (S.kind === "uno" && S.view) sub = S.view.out[i] ? "вышел" : S.view.counts[i] + " карт" + (S.view.uno[i] ? " · УНО!" : "");
+    if (S.kind === "checkers" && S.view) sub = (i === 0 ? "белые" : "чёрные") + " · " + S.view.count[i] + " шашек";
+    if (S.kind === "ships" && S.view) sub = S.view.phase === "place" ? (S.view.ready[i] ? "готов" : "расставляет") : "кораблей: " + S.view.boards[i].left.length;
+    if (sub) who.appendChild(el("div", "sub", sub));
+    chip.appendChild(who);
+    if (MARKS[S.kind]) chip.appendChild(el("div", "mark", MARKS[S.kind][i]));
+    if (S.timeout && waiting.includes(i)) { const t = el("div", "timer"); t.dataset.timer = "1"; chip.appendChild(t); }
+    box.appendChild(chip);
+  });
+}
+function tick() {
+  document.querySelectorAll("[data-timer]").forEach(t => {
+    const left = S.timeout - (now() - S.turn_at);
+    t.textContent = fmt(left); t.classList.toggle("low", left < 15);
+  });
+  const mt = $("mineTime");
+  if (mt && S && S.kind === "mines") {
+    const v = S.view; const end = v.ended || (v.started ? now() : null);
+    mt.textContent = "⏱ " + (end && v.started ? fmt(end - v.started) : "0:00");
+  }
+}
+setInterval(() => S && tick(), 250);
+
+function renderStatus() {
+  const st = $("status"); st.className = "status glass"; st.innerHTML = "";
+  const v = S.view;
+  if (S.status === "finished") {
+    const r = S.result || {};
+    let text;
+    if (S.kind === "mines") text = r.winners && r.winners.length ? "🎉 Поле разминировано за " + fmt(r.score) : "💥 " + r.reason;
+    else if (r.draw) text = "🤝 Ничья — " + r.reason;
+    else text = "🏆 Победа: " + (r.winners || []).map(nameOf).join(", ") + " — " + r.reason;
+    st.textContent = text; return;
+  }
+  if (S.kind === "mines") { st.textContent = ui.flagMode ? "Режим флажков: нажимай, где мина" : "Открывай клетки. Цифра = мины рядом"; return; }
+  if (S.kind === "ships" && v.phase === "place") {
+    if (S.you === null) st.textContent = "Игроки расставляют корабли";
+    else if (v.ready[S.you]) st.textContent = "Ждём, пока соперник расставит корабли…";
+    else { st.textContent = "Расставь корабли: нажми на корабль, потом на клетку. «Повернуть» — развернуть."; st.classList.add("mine"); }
+    return;
+  }
+  const t = turnOf();
+  if (S.you !== null && t === S.you) {
+    st.classList.add("mine");
+    st.textContent = S.kind === "ships" ? "Твой выстрел! Попал — стреляешь ещё" : S.kind === "uno" ? (v.drew ? "Сыграй взятую карту или пропусти ход" : "Твой ход — выбери карту или возьми из колоды") : "Твой ход";
+  } else st.appendChild(fillNames("Ходит {" + t + "}"));
+}
+
+function renderActions() {
+  const box = $("actions"); box.innerHTML = "";
+  if (S.status !== "active" || S.you === null) {
+    const close = el("button", "btn", "Закрыть"); close.onclick = () => inTg ? tg.close() : history.back(); box.appendChild(close); return;
+  }
+  if (S.kind === "ships" && S.view.phase === "place" && !S.view.ready[S.you]) {
+    const rnd = el("button", "btn", "🎲 Случайно"); rnd.onclick = () => { ui.shipSel = null; send({ random: true }).then(() => { ui.fleet = S.view.boards[S.you].ships.map(toSpec); render(); }); };
+    const rot = el("button", "btn", "🔄 Повернуть"); rot.disabled = ui.shipSel === null; rot.onclick = rotateShip;
+    const ok = el("button", "btn primary", "✅ Готов"); ok.disabled = !fleetValid(ui.fleet); ok.onclick = () => send({ fleet: ui.fleet, ready: true });
+    box.append(rnd, rot, ok);
+  }
+  if (S.kind === "uno" && myTurn() && S.view.drew) {
+    const pass = el("button", "btn primary", "Пропустить ход"); pass.onclick = () => send({ pass: true }); box.appendChild(pass);
+  }
+  if (S.kind === "mines") {
+    const flag = el("button", "btn toggle" + (ui.flagMode ? " on" : ""), "🚩 Флажки " + (ui.flagMode ? "вкл" : "выкл"));
+    flag.onclick = () => { ui.flagMode = !ui.flagMode; haptic(); render(); };
+    box.appendChild(flag);
+  }
+  const quit = el("button", "btn danger", S.kind === "uno" || S.kind === "mines" ? "Выйти" : "Сдаться");
+  quit.onclick = () => confirmBox(S.kind === "mines" ? "Закончить игру?" : "Точно сдаться?", () => send({ resign: true }));
+  box.appendChild(quit);
+}
+
+async function send(action) {
+  if (busy) return;
+  busy = true;
+  try {
+    const data = await api("api/g/act", { game: S.id, action });
+    haptic("light"); apply(data);
+  } catch (e) {
+    haptic("error"); toast(e.message);
+  } finally { busy = false; }
+}
+
+function showResult() {
+  const r = S.result || {}; const me = S.you;
+  let big = "🏁", h = "Игра окончена", p = r.reason || "";
+  if (S.kind === "mines") {
+    if (r.winners && r.winners.length) { big = "🎉"; h = "Победа!"; p = "Поле разминировано за " + fmt(r.score); }
+    else { big = "💥"; h = "Бум!"; p = r.reason; }
+  } else if (r.draw) { big = "🤝"; h = "Ничья"; }
+  else if (me !== null && (r.winners || []).includes(me)) { big = "🏆"; h = "Победа!"; }
+  else if (me !== null) { big = "😔"; h = "Поражение"; }
+  else { h = "Победа: " + (r.winners || []).map(nameOf).join(", "); }
+  if (r.deltas && me !== null && r.deltas[me] !== null && r.deltas[me] !== undefined) {
+    const d = r.deltas[me]; p += (p ? " · " : "") + "Эло " + (d > 0 ? "+" + d : d);
+  }
+  haptic(h === "Победа!" ? "success" : "warning");
+  const modal = $("modal"); modal.innerHTML = "";
+  modal.append(el("div", "big", big), el("div", "h", h), el("div", "p", p));
+  const ok = el("button", "btn primary", "Посмотреть поле"); ok.onclick = () => { $("overlay").hidden = true; };
+  modal.appendChild(ok);
+  $("overlay").hidden = false;
+}
+
+function renderBoard() {
+  const box = $("board"); box.innerHTML = "";
+  if (!S.view) return;
+  ({ ttt: drawTtt, four: drawFour, checkers: drawCheckers, ships: drawShips, uno: drawUno, mines: drawMines })[S.kind](box);
+}
+
+function svgX() { return '<svg viewBox="0 0 40 40"><path d="M8 8L32 32M32 8L8 32" stroke="#ff7a8a" stroke-width="6" stroke-linecap="round"/></svg>'; }
+function svgO() { return '<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="12" fill="none" stroke="#6fd3ff" stroke-width="6"/></svg>'; }
+function drawTtt(box) {
+  const v = S.view; const wrap = el("div", "boardwrap");
+  const grid = el("div", "grid glass");
+  grid.style.gridTemplateColumns = `repeat(${v.w}, 1fr)`; grid.style.width = v.w === 3 ? "min(100%, 340px)" : "min(100%, 420px)";
+  v.cells.forEach((c, i) => {
+    const cell = el("div", "cell");
+    if (c !== null) cell.innerHTML = c === 0 ? svgX() : svgO();
+    if (v.last === i) cell.classList.add("last");
+    if (v.line && v.line.includes(i)) cell.classList.add("win");
+    cell.onclick = () => { if (c === null && myTurn()) send({ cell: i }); else if (!myTurn() && S.status === "active") toast("Сейчас не твой ход"); };
+    grid.appendChild(cell);
+  });
+  wrap.appendChild(grid); box.appendChild(wrap);
+}
+function drawFour(box) {
+  const v = S.view; const wrap = el("div", "boardwrap");
+  const grid = el("div", "grid four");
+  grid.style.gridTemplateColumns = "repeat(7, 1fr)"; grid.style.width = "min(100%, 440px)";
+  v.cells.forEach((c, i) => {
+    const cell = el("div", "cell");
+    if (c !== null) { const d = el("div", "disc p" + c); if (v.last !== i) d.style.animation = "none"; cell.appendChild(d); }
+    if (v.line && v.line.includes(i)) cell.classList.add("win");
+    cell.onclick = () => { if (myTurn()) send({ col: i % 7 }); else if (S.status === "active") toast("Сейчас не твой ход"); };
+    grid.appendChild(cell);
+  });
+  wrap.appendChild(grid); box.appendChild(wrap);
+}
+
+function drawCheckers(box) {
+  const v = S.view; const flip = S.you === 1;
+  const wrap = el("div", "boardwrap"); const board = el("div", "checkers");
+  const moves = v.moves || [];
+  const options = moves.filter(mv => ui.prefix.every((sq, k) => mv.path[k] === sq));
+  const next = new Set(ui.prefix.length ? options.map(mv => mv.path[ui.prefix.length]).filter(x => x !== undefined) : []);
+  const movable = new Set(moves.map(mv => mv.path[0]));
+  for (let k = 0; k < 64; k++) {
+    const idx = flip ? 63 - k : k; const r = Math.floor(idx / 8), c = idx % 8;
+    const sq = el("div", "sq " + ((r + c) % 2 ? "dark" : "light"));
+    if (v.last && v.last.includes(idx)) sq.classList.add("lastmv");
+    if (ui.prefix.includes(idx)) sq.classList.add("sel");
+    if (next.has(idx)) sq.classList.add("hint");
+    if (v.taken && v.taken.includes(idx) && !ui.prefix.length) sq.classList.add("taken");
+    const p = v.board[idx];
+    if (p !== "." && !(ui.prefix.length && ui.prefix[0] === idx && ui.prefix.length > 1)) {
+      const piece = el("div", "piece " + (p.toLowerCase() === "w" ? "w" : "b"), p === p.toUpperCase() ? "♛" : "");
+      if (movable.has(idx) && !ui.prefix.length) piece.classList.add("movable");
+      sq.appendChild(piece);
+    }
+    if (ui.prefix.length > 1 && idx === ui.prefix[ui.prefix.length - 1]) {
+      const p0 = v.board[ui.prefix[0]];
+      sq.appendChild(el("div", "piece " + (p0.toLowerCase() === "w" ? "w" : "b"), p0 === p0.toUpperCase() ? "♛" : ""));
+    }
+    sq.onclick = () => clickChecker(idx, moves);
+    board.appendChild(sq);
+  }
+  wrap.appendChild(board); box.appendChild(wrap);
+}
+function clickChecker(idx, moves) {
+  if (!myTurn()) { if (S.status === "active") toast(S.you === null ? "Ты смотришь партию" : "Сейчас не твой ход"); return; }
+  if (moves.some(mv => mv.path[0] === idx) && (!ui.prefix.length || ui.prefix.length === 1)) {
+    ui.prefix = ui.prefix[0] === idx ? [] : [idx]; haptic(); renderBoard(); return;
+  }
+  if (!ui.prefix.length) { if (moves.length && moves[0].taken.length) toast("Нужно бить!"); return; }
+  const cand = [...ui.prefix, idx];
+  const fit = moves.filter(mv => cand.every((sq, k) => mv.path[k] === sq));
+  if (!fit.length) { ui.prefix = []; renderBoard(); return; }
+  const done = fit.find(mv => mv.path.length === cand.length);
+  if (done) { ui.prefix = []; send({ path: done.path }); return; }
+  ui.prefix = cand; haptic(); renderBoard();
+}
+
+const SIZE = 10;
+function toSpec(cells) {
+  const r = Math.floor(cells[0] / SIZE), c = cells[0] % SIZE;
+  const h = cells.length > 1 && cells[1] - cells[0] === 1 ? 1 : 0;
+  return [r, c, cells.length, cells.length === 1 ? 1 : h];
+}
+function cellsOf(spec) { const [r, c, len, h] = spec; const out = []; for (let i = 0; i < len; i++) out.push(h ? [r, c + i] : [r + i, c]); return out; }
+function badShips(fleet) {
+  const bad = new Set(); const owner = {};
+  fleet.forEach((s, i) => cellsOf(s).forEach(([r, c]) => { if (r < 0 || c < 0 || r >= SIZE || c >= SIZE) bad.add(i); else owner[r * SIZE + c] = owner[r * SIZE + c] === undefined ? i : -1; }));
+  fleet.forEach((s, i) => cellsOf(s).forEach(([r, c]) => {
+    for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+      const o = owner[(r + dr) * SIZE + (c + dc)];
+      if (r + dr >= 0 && r + dr < SIZE && c + dc >= 0 && c + dc < SIZE && o !== undefined && o !== i) bad.add(i);
+    }
+  }));
+  return bad;
+}
+function fleetValid(fleet) { return fleet && badShips(fleet).size === 0; }
+function rotateShip() {
+  if (ui.shipSel === null) return;
+  const s = ui.fleet[ui.shipSel]; if (s[2] === 1) return;
+  s[3] = s[3] ? 0 : 1; haptic(); render();
+}
+function seaGrid(cls) { const g = el("div", "sea " + (cls || "")); g.style.gridTemplateColumns = `repeat(${SIZE}, 1fr)`; return g; }
+function drawShips(box) {
+  const v = S.view; const me = S.you;
+  if (v.phase === "place" && me !== null && !v.ready[me]) {
+    const fleet = ui.fleet || []; const bad = badShips(fleet); const at = {};
+    fleet.forEach((s, i) => cellsOf(s).forEach(([r, c]) => { at[r * SIZE + c] = i; }));
+    const g = seaGrid("target");
+    for (let i = 0; i < SIZE * SIZE; i++) {
+      const c = el("div", "c"); const owner = at[i];
+      if (owner !== undefined) { c.classList.add("ship"); if (owner === ui.shipSel) c.classList.add("sel"); if (bad.has(owner)) c.classList.add("bad"); }
+      c.onclick = () => {
+        if (owner !== undefined) { ui.shipSel = ui.shipSel === owner ? null : owner; haptic(); render(); return; }
+        if (ui.shipSel !== null) { const s = ui.fleet[ui.shipSel]; s[0] = Math.floor(i / SIZE); s[1] = i % SIZE; haptic(); render(); }
+      };
+      g.appendChild(c);
+    }
+    const wrap = el("div", "boardwrap"); wrap.appendChild(g); box.appendChild(wrap);
+    return;
+  }
+  const enemy = me === null ? 1 : 1 - me; const own = me === null ? 0 : me;
+  box.appendChild(el("div", "seatitle", me === null ? "Поле: " + nameOf(enemy) : "Поле соперника — стреляй сюда"));
+  box.appendChild(seaBoard(v, enemy, true));
+  box.appendChild(el("div", "seatitle", me === null ? "Поле: " + nameOf(own) : "Твоё поле"));
+  box.appendChild(seaBoard(v, own, false));
+}
+function seaBoard(v, owner, attack) {
+  const b = v.boards[owner];
+  const ship = new Set(b.ships.flat()); const hits = new Set(b.hits); const misses = new Set(b.misses);
+  const sunk = new Set(b.ships.filter(s => s.every(c => hits.has(c))).flat());
+  const g = seaGrid(attack ? "target" : "small");
+  const last = v.last && v.last[0] === 1 - owner ? v.last[1] : null;
+  for (let i = 0; i < SIZE * SIZE; i++) {
+    const c = el("div", "c");
+    if (ship.has(i)) c.classList.add("ship");
+    if (sunk.has(i)) c.classList.add("sunk"); else if (hits.has(i)) c.classList.add("hit");
+    else if (misses.has(i)) c.classList.add("miss");
+    if (i === last) c.classList.add("lastshot");
+    if (attack) c.onclick = () => {
+      if (!myTurn()) { if (S.status === "active") toast(S.you === null ? "Ты смотришь игру" : "Сейчас стреляет соперник"); return; }
+      if (hits.has(i) || misses.has(i)) return;
+      send({ cell: i });
+    };
+    g.appendChild(c);
+  }
+  const wrap = el("div", "boardwrap"); const col = el("div"); col.style.width = attack ? "min(100%, 420px)" : "min(70%, 300px)";
+  g.style.width = "100%"; col.appendChild(g);
+  col.appendChild(el("div", "fleetleft", "Осталось кораблей: " + b.left.length + (b.left.length ? " (" + b.left.join(", ") + ")" : "")));
+  wrap.appendChild(col); return wrap;
+}
+
+const CARD_TEXT = { S: "⊘", R: "⇄", "+": "+2", W: "★", 4: "+4" };
+function ucard(card, extra) {
+  const c = el("div", "ucard " + card[0] + (extra ? " " + extra : ""));
+  const val = CARD_TEXT[card[1]] || card[1];
+  c.appendChild(el("span", "", val));
+  c.appendChild(el("span", "corner", val));
+  return c;
+}
+function drawUno(box) {
+  const v = S.view; const mine = myTurn();
+  const table = el("div", "table glass");
+  const deck = el("div", "ucard back deck" + (mine && !v.drew ? " can" : ""));
+  deck.appendChild(el("span", "", "UNO"));
+  deck.onclick = () => { if (mine && !v.drew) send({ draw: true }); else if (S.status === "active" && S.you !== null) toast(mine ? "Ты уже взял карту" : "Сейчас не твой ход"); };
+  const info = el("div", "tableinfo");
+  info.append(el("div", "", "колода: " + v.deck));
+  const color = el("div", "colordot " + v.color); info.appendChild(color);
+  info.append(el("div", "", v.dir === 1 ? "↻ по часовой" : "↺ против"));
+  table.append(deck, ucard(v.top, "big"), info);
+  box.appendChild(table);
+  if (S.you !== null) {
+    const hand = el("div", "hand glass");
+    v.hand.forEach((card, i) => {
+      const can = v.playable.includes(i);
+      const c = ucard(card, mine ? (can ? "play" : "dim") : "");
+      c.onclick = () => {
+        if (!mine) { toast("Сейчас не твой ход"); return; }
+        if (!can) { haptic("error"); toast("Эту карту положить нельзя"); return; }
+        if (card[0] === "w") { pickColor(i); return; }
+        send({ play: i });
+      };
+      hand.appendChild(c);
+    });
+    if (!v.hand.length) hand.appendChild(el("div", "sub", "Карт нет"));
+    box.appendChild(hand);
+  }
+  const log = el("div", "log glass");
+  v.log.slice().reverse().forEach(line => { const d = el("div"); d.appendChild(fillNames(line)); log.appendChild(d); });
+  box.appendChild(log);
+}
+function pickColor(i) {
+  const modal = $("modal"); modal.innerHTML = "";
+  modal.appendChild(el("div", "h", "Выбери цвет"));
+  const grid = el("div", "colors");
+  [["r", "Красный", "#e5383b"], ["y", "Жёлтый", "#f4b400"], ["g", "Зелёный", "#2fa84f"], ["b", "Синий", "#2a6fdb"]].forEach(([k, name, bg]) => {
+    const b = el("button", "btn", name); b.style.background = bg;
+    b.onclick = () => { $("overlay").hidden = true; send({ play: i, color: k }); };
+    grid.appendChild(b);
+  });
+  const cancel = el("button", "btn", "Отмена"); cancel.onclick = () => { $("overlay").hidden = true; };
+  modal.append(grid, cancel); $("overlay").hidden = false;
+}
+
+function drawMines(box) {
+  const v = S.view;
+  const bar = el("div", "minebar glass");
+  const flagsLeft = el("div", "", "💣 " + (v.m - ui.flags.size));
+  const time = el("div"); time.id = "mineTime";
+  bar.append(flagsLeft, time);
+  box.appendChild(bar);
+  const g = el("div", "mines");
+  g.style.gridTemplateColumns = `repeat(${v.w}, 1fr)`;
+  const mines = new Set(v.mines); const ended = !!v.ended;
+  for (let i = 0; i < v.w * v.h; i++) {
+    const c = el("div", "m"); const val = v.cells[i];
+    if (val >= 0) { c.classList.add("open"); if (val > 0) { c.textContent = val; c.classList.add("n" + val); } ui.flags.delete(i); }
+    else if (ended && mines.has(i)) { c.classList.add("mine"); if (i === v.boom) c.classList.add("boom"); }
+    else if (ui.flags.has(i)) { c.classList.add("flag"); if (ended && !mines.has(i)) c.classList.add("wrong"); }
+    let pressTimer = null, longPressed = false;
+    c.addEventListener("pointerdown", () => { longPressed = false; pressTimer = setTimeout(() => { longPressed = true; toggleFlag(i); }, 380); });
+    c.addEventListener("pointerup", () => clearTimeout(pressTimer));
+    c.addEventListener("pointerleave", () => clearTimeout(pressTimer));
+    c.addEventListener("contextmenu", e => e.preventDefault());
+    c.onclick = () => {
+      if (longPressed || ended || S.you === null || S.status !== "active") return;
+      if (val >= 0) { if (val > 0) send({ chord: i, flags: [...ui.flags] }); return; }
+      if (ui.flagMode) { toggleFlag(i); return; }
+      if (ui.flags.has(i)) return;
+      send({ open: i });
+    };
+    g.appendChild(c);
+  }
+  const wrap = el("div", "boardwrap"); g.style.width = "100%"; wrap.appendChild(g); box.appendChild(wrap);
+}
+function toggleFlag(i) {
+  if (!S || S.status !== "active" || S.view.cells[i] >= 0) return;
+  if (ui.flags.has(i)) ui.flags.delete(i); else ui.flags.add(i);
+  haptic("medium"); renderBoard(); tick();
+}
+
+async function refresh() {
+  try {
+    const call = () => api("api/g/state?game=" + encodeURIComponent(gameId));
+    apply(await (S ? call() : connect(call)));
+    return true;
+  } catch (e) {
+    if (!S) $("splashText").textContent = e.message;
+    return !!S;
+  }
+}
+async function loop() {
+  for (;;) {
+    if (!S || S.status !== "active") { await sleep(15000); await refresh(); continue; }
+    try { apply(await api("api/g/state?game=" + encodeURIComponent(gameId) + "&since=" + S.version)); }
+    catch (e) { await sleep(2000); }
+  }
+}
+
+(async function start() {
+  if (!inTg) { $("splashText").textContent = "Открой игру через Telegram — кнопкой «Открыть игру» под сообщением бота."; return; }
+  if (!kind) { $("splashText").textContent = "Не понял, какую игру открыть."; return; }
+  if (needServer) {
+    $("splashText").textContent = "Ищу сервер…";
+    const found = await findServer();
+    if (!found) { $("splashText").textContent = "Сервер бота сейчас недоступен. Попробуй через минуту."; return; }
+    API = found;
+  }
+  if (!gameId) {
+    try { gameId = (await connect(() => api("api/g/active?kind=" + kind))).game; }
+    catch (e) { $("splashText").textContent = e.message; return; }
+  }
+  $("splashText").textContent = "Загружаю игру…";
+  if (await refresh()) loop();
+})();
+</script>
+</body>
+</html>
